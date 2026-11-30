@@ -18,6 +18,7 @@ public class BattleGame extends JFrame {
     private JButton dictionaryButton; // 技辞典コマンドボタン
     private JProgressBar[] playerHpBars = new JProgressBar[4]; // プレイヤーのHPをひょうじするプログレスバー（Progress Bar）
     private JProgressBar[] enemyHpBars = new JProgressBar[5];  // 敵のHPをひょうじするプログレスバー（Progress Bar）
+    private JLabel[] enemyNameLabels = new JLabel[5]; // 敵の名前を表示するラベル
     private JPanel statusPanel; // ステータスをひょうじするパネル（Panel）
     private ImageIcon currentBackgroundImage; // 現在の背景画像を保持するフィールド
     private String currentField = "FOREST"; // 現在のフィールドを保持するフィールド（例: "FOREST", "DUNGEON", "BOSS"）
@@ -98,28 +99,36 @@ public class BattleGame extends JFrame {
         //4人のHPバーを表示する
         for (int i = 0; i < 4; i++){
             Player member = party.get(i);
+            playerStatusLabels[i].setText(member.getName());
             JProgressBar bar = playerHpBars[i];
             bar.setMaximum(member.getMaxHp());
             bar.setValue(member.getHp());
             bar.setString("Lv." + member.getLevel() + " HP: " + member.getHp() + "/" + member.getMaxHp());
         }
     
-        //5体の敵のHPバーを表示する
+       //5体の敵のHPバーと名前を表示する
         for (int i = 0; i < 5; i++){
+            JProgressBar bar = enemyHpBars[i];
+
             if (i < enemyParty.size()){
                 Enemy currentEnemy = enemyParty.get(i);
-                JProgressBar bar = enemyHpBars[i];
+                bar.setVisible(true);
+                enemyNameLabels[i].setVisible(true);
+
                 if (currentEnemy.isAlive()){
+                    enemyNameLabels[i].setText(currentEnemy.getName());
                     bar.setForeground(new Color(139,0,0));//生きている敵のHPバーを赤にする
                     bar.setMaximum(currentEnemy.getMaxHp());
                     bar.setValue(currentEnemy.getHp());
                     bar.setString(" HP: " + currentEnemy.getHp() + "/" + currentEnemy.getMaxHp());
                 } else {
+                    enemyNameLabels[i].setText("");
                     bar.setForeground(new Color(255,255,255));//倒れた敵のHPバーを白にする
                 }
             } else {
-                //そもそも出現してない枠のHPバーは非表示にする
-                enemyHpBars[i].setVisible(false);
+                //そもそも出現してない枠のHPバーと名前は非表示にする
+                bar.setVisible(false);
+                enemyNameLabels[i].setVisible(false);
             }
         }
 
@@ -661,6 +670,11 @@ public class BattleGame extends JFrame {
         for (int i = 0; i < 5; i++ ){
             enemyImageLabels[i] = new JLabel("",JLabel.CENTER);
             backgroundLabel.add(enemyImageLabels[i]);
+            enemyNameLabels[i] = new JLabel("", JLabel.CENTER);
+            enemyNameLabels[i].setBounds(600 + (i * 110), 510, 110, 30);
+            enemyNameLabels[i].setFont(new Font("MS ゴシック", Font.BOLD, 14));
+            enemyNameLabels[i].setForeground(Color.WHITE);
+            backgroundLabel.add(enemyNameLabels[i]);
         }
         enemyIcon();
 
@@ -847,7 +861,7 @@ public class BattleGame extends JFrame {
                             enemyImageLabels[index].setEnabled(false);
 
                             //コインをあげる処理
-                            int getCoin = aliveEnemy.getDropCoin();
+                            int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
                             gold += getCoin;
                             logTextArea.append(getCoin + "コインを手に入れた！\n");
 
@@ -855,7 +869,6 @@ public class BattleGame extends JFrame {
                             player.setExp(player.getExp() + aliveEnemy.getRewardExp());
 
                             //レベルアップ判定
-                            // 【全体攻撃】敵を倒したときの処理（コイン獲得の直後）
                             battleExpPool += aliveEnemy.getRewardExp();
                             lastAttacker = player;
                             updatePlayerVisuals();
@@ -880,7 +893,7 @@ public class BattleGame extends JFrame {
                                 enemyImageLabels[index].setEnabled(false);
 
                                 //コインをあげる処理
-                                int getCoin = enemyInside.getDropCoin();
+                                int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
                                 gold += getCoin;
                                 logTextArea.append(getCoin + "コインを手に入れた！\n");
 
@@ -968,25 +981,42 @@ public class BattleGame extends JFrame {
                         Player targetPlayer = party.get(targetChoice);
 
                         if (targetPlayer.isAlive()) {
-                            if (isMagicBuff) {
-                                int beforeMgc = targetPlayer.getMgc();//バフ前の魔力をメモする
-                                targetPlayer.mgc = (int) (targetPlayer.getMgc() * selectedSkill.getMultiplier());
-                                int buffAmount = targetPlayer.getMgc() - beforeMgc;//バフ後の魔力-バフ前の魔力
-                                logTextArea.append(player.getName() + " は " + selectedSkill.getName() + " を使った！\n");
-                                logTextArea.append(targetPlayer.getName() + " の魔力が " + targetPlayer.getMgc() + " に上がった！\n");
-                                showPopupText("mgc＋" + buffAmount, Color.BLUE, playerImageLabels[targetChoice]);
-                            } else {
-                                int beforeAtk = targetPlayer.getAtk();//バフ前の攻撃力をメモする
-                                targetPlayer.atk = (int) (targetPlayer.getAtk() * selectedSkill.getMultiplier());
-                                int buffAmount = targetPlayer.getAtk() - beforeAtk;//バフ後の攻撃力-バフ前の攻撃力
-                                logTextArea.append(player.getName() + " は " + selectedSkill.getName() + " を使った！\n");
-                                logTextArea.append(targetPlayer.getName() + " の攻撃力が " + targetPlayer.getAtk() + " に上がった！\n");
-                                showPopupText("atk＋" + buffAmount, Color.BLUE, playerImageLabels[targetChoice]);
+                            int repeatCount = hasOhnusa(player) ? 2 : 1;
+                            if (repeatCount == 2) {
+                                logTextArea.append("大幣の力で " + selectedSkill.getName() + " が2回発動した！\n");
+                            }
+
+                            // 祈祷師の魔力 × (倍率 - 1.0) を基準にする（倍率が1.0以下の場合は0.3倍を最低保証）
+                            double rate = Math.max(0.3, selectedSkill.getMultiplier() - 1.0);
+                            int baseBuff = (int) (player.getMgc() * rate);
+
+                            for (int r = 0; r < repeatCount; r++) {
+                                if (isMagicBuff) {
+                                    if (targetPlayer.getMgcBuffCount() >= Player.MAX_BUFF_STACK) {
+                                        logTextArea.append(targetPlayer.getName() + " の魔力バフはこれ以上上がらない！（上限10回）\n");
+                                        break;
+                                    }
+                                    int added = targetPlayer.addMgcBuff(baseBuff);
+                                    logTextArea.append(targetPlayer.getName() + " の魔力が " + targetPlayer.getMgc()
+                                            + " に上がった！（" + targetPlayer.getMgcBuffCount() + "/10）\n");
+                                    showPopupText("mgc＋" + added, Color.BLUE, playerImageLabels[targetChoice], r * 25);
+                                } else {
+                                    if (targetPlayer.getAtkBuffCount() >= Player.MAX_BUFF_STACK) {
+                                        logTextArea.append(targetPlayer.getName() + " の攻撃力バフはこれ以上上がらない！（上限10回）\n");
+                                        break;
+                                    }
+                                    int added = targetPlayer.addAtkBuff(baseBuff);
+                                    logTextArea.append(targetPlayer.getName() + " の攻撃力が " + targetPlayer.getAtk()
+                                            + " に上がった！（" + targetPlayer.getAtkBuffCount() + "/10）\n");
+                                    showPopupText("atk＋" + added, Color.BLUE, playerImageLabels[targetChoice], r * 25);
+                                }
                             }
                         } else {
                             logTextArea.append(targetPlayer.getName() + " はたおれているためバフをかけられない！\n");
+                        
                         }
                     }
+
                 } else if (selectedSkill.getType().equals("かばう")) {
                     //クラスのメンバー変数として用意したcoveringPlayerに現在のプレイヤーをセットする
                     coveringPlayer = player;
@@ -1008,29 +1038,19 @@ public class BattleGame extends JFrame {
                     // 3. ×ボタンで閉じた場合はターンを進めずに中断
                     if (chosenSummon == null) return;
 
-                    // 4. HPを消費する（ダイアログ側でLv・HPチェック済み）
-                    player.setSummoned(true);
+                    // 4. HPを消費して精霊に変身する（元のステータス記憶もこの中で実行される）
                     player.hp -= chosenSummon.getHpCost();
+                    player.toransformToSpirit(chosenSummon);
                     showPopupText("-" + chosenSummon.getHpCost(), Color.MAGENTA, playerImageLabels[currentPlayerIndex]);
-                    logTextArea.append(player.getName() + " は " + chosenSummon.getName() + " を召喚した！\n");
+                    logTextArea.append(player.getOriginalName() + " は " + chosenSummon.getName() + " を召喚した！\n");
 
-                    // 5. 精霊の画像処理とステータス変身
+                    // 5. 精霊の画像処理（ステータスと技は上で変身済みなので画像だけ変える）
                     if (chosenSummon.getImagePath() != null) {
                         java.io.File imgFile = new java.io.File(chosenSummon.getImagePath());
                         if (imgFile.exists()) {
                             ImageIcon spiritIcon = new ImageIcon(chosenSummon.getImagePath());
                             Image img = spiritIcon.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
                             playerImageLabels[currentPlayerIndex].setIcon(new ImageIcon(img));
-
-                            player.setName(chosenSummon.getName());
-                            player.setAtk(chosenSummon.getSpiritAtk());
-                            player.setMaxHp(chosenSummon.getSpiritHp());
-                            player.setHp(chosenSummon.getSpiritHp());
-                            player.setLevel(chosenSummon.getRequiredLevel());
-
-                            if (chosenSummon.getSpiritSkills() != null && !chosenSummon.getSpiritSkills().isEmpty()) {
-                                player.setSkills(chosenSummon.getSpiritSkills());
-                            }
                         } else {
                             System.out.println("画像ファイルが見つかりません: " + chosenSummon.getImagePath());
                         }
@@ -1062,6 +1082,7 @@ public class BattleGame extends JFrame {
                             //魔王撃破からクリア画面に
                             logTextArea.append("魔王を倒した！\n");
                             distributeBattleExpAndLevelUp();
+                            resetAllPartyBuffs();
                             GameSaveManager.savePartyData(currentSaveSlot,party);
                             GameSaveManager.updateGameData(currentSaveSlot,gold, new java.sql.Timestamp(System.currentTimeMillis()));
                             bossStage = 1;
@@ -1080,6 +1101,7 @@ public class BattleGame extends JFrame {
                         } else {
                             logTextArea.append("すべての魔物を倒した\n");
                             distributeBattleExpAndLevelUp();
+                            resetAllPartyBuffs();
                             GameSaveManager.savePartyData(currentSaveSlot,party);
                             GameSaveManager.updateGameData(currentSaveSlot,gold, new java.sql.Timestamp(System.currentTimeMillis()));
                             enemyCount = 1;
@@ -1228,6 +1250,15 @@ public class BattleGame extends JFrame {
         gameScreen(1);
 
         return panel;
+    }
+
+    // パーティ全員の戦闘中バフをリセットするメソッド
+    private void resetAllPartyBuffs() {
+        if (party != null) {
+            for (Player member : party) {
+                member.resetBattleBuffs();
+            }
+        }
     }
 
     //技選択ダイアログ（3列グリッド表示 ＋ 召喚士は「召喚」ボタンのみ表示）全員に適用
@@ -1571,7 +1602,7 @@ public class BattleGame extends JFrame {
 
     // 新規セーブデータを作成してゲームを始めるメソッド（最大10個制限付き）
     private void createAndStartNewGame() {
-        int initialGold = 0; // 初期所持金
+        int initialGold = 1000; // 初期所持金
         List<SaveSlotInfo> slots = GameSaveManager.loadGameData();
 
         // 【パターンA】セーブデータが10個未満の場合：通常通り新規スロットを作成
@@ -1889,7 +1920,7 @@ public class BattleGame extends JFrame {
     //ゲームクリアの画面のメソッド
     private JPanel createGameClearPanel(){
         JPanel panel = new JPanel(new GridBagLayout());
-        panel.setBackground(new Color(20, 20, 20));
+        panel.setBackground(Color.WHITE);
 
         JLabel label1 = new JLabel("あなたのおかげで世界は平和になった",JLabel.CENTER);
         JLabel label2 = new JLabel("感謝",JLabel.CENTER);
@@ -1941,7 +1972,7 @@ public class BattleGame extends JFrame {
         endButton.addActionListener(e -> System.exit(0));
 
         JPanel menu = new JPanel(new GridLayout(5,1,0,15));
-        menu.setBackground(new Color(20, 20, 20));
+        menu.setBackground(Color.WHITE);
         menu.add(label1);
         menu.add(label2);
         menu.add(continueButton);
@@ -2059,11 +2090,21 @@ public class BattleGame extends JFrame {
                 String skillType = (chosenSkill != null) ? chosenSkill.getType() : "単体攻撃";
                 double multiplier = (chosenSkill != null) ? chosenSkill.getMultiplier() : 1.0;
 
-                // ① 全体攻撃スキルの場合
+                //全体攻撃スキルの場合
                 if (skillType.equals("全体攻撃")) {
                     logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
                     for (Player member : aliveMembers) {
                         int pIndex = party.indexOf(member);
+
+                        //強い靴の回避判定
+                        if (Math.random() < getEvasionRate(member)) {
+                            logTextArea.append(member.getName() + " は素早く攻撃を回避した！\n");
+                            int offsetY = playerPopupCounts[pIndex] * 25;
+                            showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
+                            playerPopupCounts[pIndex]++;
+                            continue;
+                        }
+
                         int damage = (int)(enemyInside.getMgc() * multiplier);
                         if (member.guardFlg == 1) damage /= 2;
                         if (damage < 1) damage = 1;
@@ -2077,7 +2118,7 @@ public class BattleGame extends JFrame {
                         playerPopupCounts[pIndex]++;
                     }
 
-                // ② 回復スキルの場合
+                //回復スキルの場合
                 } else if (skillType.contains("回復")) {
                     int healAmount = (int)(enemyInside.getMaxHp() * multiplier);
                     if (healAmount < 10) healAmount = 10;
@@ -2089,7 +2130,7 @@ public class BattleGame extends JFrame {
                     int eIndex = enemyParty.indexOf(enemyInside);
                     showPopupText("+" + healAmount, Color.GREEN, enemyImageLabels[eIndex]);
 
-                // ③ 単体攻撃（またはその他）の場合
+                //単体攻撃（またはその他）の場合
                 } else {
                     Player targetPlayer = null;
                     boolean isCovered = false;
@@ -2104,6 +2145,18 @@ public class BattleGame extends JFrame {
                     }
 
                     int pIndex = party.indexOf(targetPlayer);
+
+                    //強い靴の回避判定(かばっていないとき)
+                    if (!isCovered && Math.random() < getEvasionRate(targetPlayer)) {
+                        logTextArea.append(enemyInside.getName() + " の " + skillName + "！ しかし " + targetPlayer.getName() + " は攻撃を回避した！\n");
+                        int offsetY = playerPopupCounts[pIndex] * 25;
+                        showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
+                        playerPopupCounts[pIndex]++;
+                        updateDisplay();
+                        updatePlayerVisuals();
+                        continue;
+                    }
+
                     int damage = (int)(enemyInside.getAtk() * multiplier);
 
                     if (isCovered) {
@@ -3058,6 +3111,7 @@ public class BattleGame extends JFrame {
 
     //クリックしたマップごとの処理
     public void startFieldBattle(String fieldType) {
+        resetAllPartyBuffs();
         this.currentField = fieldType;
 
         if (fieldType.equals("BOSS")) {
@@ -3362,4 +3416,38 @@ public class BattleGame extends JFrame {
         return false;
     }
 
+    //強い靴の回避率を計算（1つで20%、2つ装備なら40%）
+    private double getEvasionRate(Player member) {
+        double rate = 0.0;
+        if (member.getEquip1() != null && member.getEquip1().isStrongBoots()) rate += 0.20;
+        if (member.getEquip2() != null && member.getEquip2().isStrongBoots()) rate += 0.20;
+        return rate;
+    }
+
+    //大幣を装備しているか判定
+    private boolean hasOhnusa(Player member) {
+        return (member.getEquip1() != null && member.getEquip1().isOhnusa())
+            || (member.getEquip2() != null && member.getEquip2().isOhnusa());
+    }
+
+    //コイン獲得時の計算（強欲の袋：1つにつき+5コイン、エプロン：2倍）
+    private int calculateBonusCoin(int baseCoin) {
+        int addCoin = 0;
+        int multiplier = 1;
+
+        for (Player member : party) {
+            EquipmentItem[] eqs = { member.getEquip1(), member.getEquip2() };
+            for (EquipmentItem eq : eqs) {
+                if (eq != null) {
+                    if (eq.isGreedPouch()) {
+                        addCoin += 5; // 強欲の袋1つにつき +5コイン
+                    }
+                    if (eq.isApron()) {
+                        multiplier = 2; // エプロン 2倍
+                    }
+                }
+            }
+        }
+        return (baseCoin + addCoin) * multiplier;
+    }
 }

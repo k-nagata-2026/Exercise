@@ -9,6 +9,12 @@ public class Player extends Character {
     private int incHp = 0;
     private int incPow = 0;
     private int incMgc = 0;
+    // 戦闘中限定のバフ管理用変数
+    private int battleAtkBuff = 0;
+    private int battleMgcBuff = 0;
+    private int atkBuffCount = 0;
+    private int mgcBuffCount = 0;
+    public static final int MAX_BUFF_STACK = 10; // 累積上限10回
     //精霊用のフィールド
     private boolean isSummoned = false;
     private String originalName;
@@ -60,10 +66,22 @@ public class Player extends Character {
         return this.skills;
     }
 
+    @Override 
+    public int getAtk() {
+        return this.atk + this.battleAtkBuff; // 元のatk(装備込み) ＋ 戦闘バフ
+    }
+
+    @Override 
+    public int getMgc() {
+        return this.mgc + this.battleMgcBuff; // 元のmgc(装備込み) ＋ 戦闘バフ
+    }
+
     public int getExp() {return this.exp;}
     public void setExp(int exp) {this.exp = exp;}
     public int getMaxExp() {return this.maxExp;}
     public int getLevel() {return this.level;}
+    public int getAtkBuffCount() { return atkBuffCount; }
+    public int getMgcBuffCount() { return mgcBuffCount; }
 
     //レベルアップの処理
     public boolean checkLevelUp() {
@@ -128,6 +146,7 @@ public class Player extends Character {
             this.originalName = this.name;
             this.originalLevel = this.level;
             this.originalMaxHp = this.maxHp;
+            this.originalHp = this.hp;
             this.originalAtk = this.atk;
             this.originalMgc = this.mgc;
             this.originalSkills = new ArrayList<>(this.skills);
@@ -147,6 +166,25 @@ public class Player extends Character {
             this.skills = new ArrayList<>(spiritSkill.getSpiritSkills());
         }
 
+    }
+
+    //召喚士に戻すメソッド
+    public void revertFromSpirit() {
+        if (this.isSummoned) {
+            this.name = this.originalName;
+            this.level = this.originalLevel;
+            this.maxHp = this.originalMaxHp;
+            this.atk = this.originalAtk;
+            this.mgc = this.originalMgc;
+            // 精霊状態で倒れていなければ元のHPに戻す（倒れていたら0のまま）
+            if (this.hp > 0) {
+                this.hp = Math.min(this.originalHp, this.originalMaxHp);
+            }
+            if (this.originalSkills != null) {
+                this.skills = new ArrayList<>(this.originalSkills);
+            }
+            this.isSummoned = false;
+        }
     }
 
     public void setHp(int hp) {
@@ -171,6 +209,33 @@ public class Player extends Character {
 
     public void setLevel(int level) {
         this.level = level;
+    }
+
+    // 攻撃力バフを追加（上限10回まで。実際に増えた量を返す）
+    public int addAtkBuff(int amount) {
+        if (atkBuffCount >= MAX_BUFF_STACK) return 0;
+        if (amount < 1) amount = 1;
+        battleAtkBuff += amount;
+        atkBuffCount++;
+        return amount;
+    }
+
+    // 魔力バフを追加（上限10回まで。実際に増えた量を返す）
+    public int addMgcBuff(int amount) {
+        if (mgcBuffCount >= MAX_BUFF_STACK) return 0;
+        if (amount < 1) amount = 1;
+        battleMgcBuff += amount;
+        mgcBuffCount++;
+        return amount;
+    }
+
+    // 戦闘開始時・終了時にバフをリセットする
+    public void resetBattleBuffs() {
+        revertFromSpirit();
+        battleAtkBuff = 0;
+        battleMgcBuff = 0;
+        atkBuffCount = 0;
+        mgcBuffCount = 0;
     }
 
     public void setGrowthRates(int incHp, int incPow, int incMgc) {
@@ -204,7 +269,7 @@ public class Player extends Character {
     }
 
     public void setOriginalMaxHp(int originalMaxHp) {
-        this.level = originalMaxHp;
+        this.originalMaxHp = originalMaxHp;
     }
 
     public int getOriginalAtk() {
@@ -212,7 +277,7 @@ public class Player extends Character {
     }
 
     public void setOriginalAtk(int originalAtk) {
-        this.level = originalAtk;
+        this.originalAtk = originalAtk;
     }
     
     public int getOriginalMgc() {
@@ -220,7 +285,7 @@ public class Player extends Character {
     }
 
     public void setOriginalMgc(int originalMgc) {
-        this.level = originalMgc;
+        this.originalMgc = originalMgc;
     }
     
     public List<Skill> getOriginalSkills() {
