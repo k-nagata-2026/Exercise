@@ -12,7 +12,6 @@ import java.awt.event.MouseListener;
 public class BattleGame extends JFrame {
     private JTextArea logTextArea;    // バトルのりれきをひょうじするテキストエリア（Text Area）
     private JButton skillButton;      // スキルコマンドボタン（Command Button）
-    private JButton runButton;        // 逃げるコマンドボタン
     private JButton defenseButton;    // ぼうぎょコマンドボタン
     private JButton itemButton;       // アイテムコマンドボタン
     private JButton dictionaryButton; // 技辞典コマンドボタン
@@ -146,7 +145,6 @@ public class BattleGame extends JFrame {
     // ゲームしゅうりょうじにボタンをおせなくするしょり
     private void endGame() {
     skillButton.setEnabled(false); // ボタンをむこうか（Disable）
-    runButton.setEnabled(false);//逃げるボタンを無効化
     defenseButton.setEnabled(false);//守るボタンを無効化
     itemButton.setEnabled(false);//アイテムボタンを無効化
     logTextArea.append("【ゲームしゅうりょう（Game End）】ウィンドウをとじてください。\n");
@@ -708,7 +706,6 @@ public class BattleGame extends JFrame {
         JScrollPane scrollPane = new JScrollPane(logTextArea); // スクロール（Scroll）できるようにする
         
         skillButton = new JButton("技(SKILL)");
-        runButton = new JButton("逃げる(RUN)");
         defenseButton = new JButton("防御(DEFENSE)");
         itemButton = new JButton("アイテム(ITEM)");
         dictionaryButton = new JButton("技辞典(SKILL DICTIONARY)");
@@ -721,104 +718,9 @@ public class BattleGame extends JFrame {
         panel.add(backgroundLabel, BorderLayout.CENTER); // 背景を真ん中に配置
         panel.add(bottomPanel, BorderLayout.SOUTH);       // 操作エリアを下側に配置
         buttonPanel.add(skillButton); // スキルボタンを下の左側に配置
-        buttonPanel.add(runButton); // 逃げるボタンを下の左側に配置
         buttonPanel.add(defenseButton); // 防御ボタンを下の左側に配置
         buttonPanel.add(itemButton); // アイテムボタンを下の左側に配置
         buttonPanel.add(dictionaryButton);//技辞典ボタンをアイテムボタンの右に配置する
-
-        // ★逃げるボタンの処理
-        runButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                player.guardFlg = 0; // ガードフラグをリセット
-                logTextArea.append( player.getName() + " は逃げ出そうとした！\n");
-
-                // Math.random() は 0.0 以上 1.0 未満のランダムな数字を返す
-                // 0.5 未満（50% の確率）なら逃亡成功とする
-                if (Math.random() < 0.5) {
-                    logTextArea.append("うまくにげきれた！\n");
-                    String previousEnemyName = "";//敵の名前を入れる変数
-                    
-                    //ひとつ前に戦っていた敵に戻る
-                    if (enemyCount > 1) {
-                       enemyCount--;
-                       //戻った後のエネミーカウントで名前を決める
-                       if (enemyCount == 1) {
-                        previousEnemyName = "スライム";
-                       } else if (enemyCount == 2){
-                        previousEnemyName = "ゴブリン";
-                       }
-                        logTextArea.append("もう一度" + previousEnemyName + "と戦闘だ！\n");
-                    } else {
-                        logTextArea.append("ここより前には戻れない！\n");
-                    }
-
-                    spawnEnemy();
-                    enemyIcon();
-                    updateDisplay();
-
-                } else {
-                    // 逃亡失敗の場合
-                    logTextArea.append("しかし にげきれなかった！\n");
-
-                    // モンスターのターン（ペナルティとして敵の反撃を受ける）
-                    Enemy attacker = null;
-                    for (Enemy eInside : enemyParty) {
-                        if (eInside.isAlive()) {
-                            attacker = eInside;
-                            break;
-                        }
-                    }
-                    
-                    //生きている敵がいたら攻撃
-                    if (attacker != null) {
-                        logTextArea.append(attacker.getName() + "が背後から襲い掛かる！\n");
-                        int originalAtk = attacker.getAtk();
-                        int escapeFailAtk = (int)(originalAtk * 1.5);
-
-                        attacker.setAtk(escapeFailAtk);
-
-                        String monsterResult = attacker.attack(player);
-                        logTextArea.append(monsterResult);
-
-                        int damage = (int)(attacker.getAtk());
-                        int index = currentPlayerIndex;
-
-                        showPopupText("-" + damage, Color.RED, playerImageLabels[index]);
-
-                        attacker.setAtk(originalAtk);
-                    }
-                    updateDisplay();
-
-                    // プレイヤーが倒れたかチェック
-                    if (!player.isAlive()) {
-                        logTextArea.append(player.getName() + " はたおれた… \n");
-
-                        //パーティーが全滅してないかチェック
-                        java.util.List<Player> aliveMembers = new java.util.ArrayList<>();
-                        for (Player member : party) {
-                            if (member.isAlive() && member.getHp() > 0) {
-                                aliveMembers.add(member);
-                            }
-                        }
-
-                        if (aliveMembers.isEmpty()) {
-                         logTextArea.append("パーティーは全滅した… \n");
-                         endGame();
-                          return;
-                        } else {
-                            switchNextPlayer(); // 次のプレイヤーにきりかえる
-                            logTextArea.append("次のプレイヤーは " + player.getName() + " だ！\n");
-                        }
-                        return;
-                    
-                    }
-                    switchNextPlayer();
-                    logTextArea.append("次のプレイヤーは" + player.getName() + "だ！\n");
-                    logTextArea.append("--------------------------------------------\n");
-                }
-            }
-        });
 
         // ★ スキルボタンをおしたときのしょりをついか
         skillButton.addActionListener(new ActionListener() {
@@ -1602,7 +1504,7 @@ public class BattleGame extends JFrame {
 
     // 新規セーブデータを作成してゲームを始めるメソッド（最大10個制限付き）
     private void createAndStartNewGame() {
-        int initialGold = 1000; // 初期所持金
+        int initialGold = 0; // 初期所持金
         List<SaveSlotInfo> slots = GameSaveManager.loadGameData();
 
         // 【パターンA】セーブデータが10個未満の場合：通常通り新規スロットを作成
