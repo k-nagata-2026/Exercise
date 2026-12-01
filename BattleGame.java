@@ -31,14 +31,19 @@ public class BattleGame extends JFrame {
     private int enemyCount = 0;
 private int potionUseCount = 0;
 private final int MAX_POTION_USE = 3;
-
+private boolean isInfinityWar = false;
+    private int totalInfinityKills = 0;
 private int skillUseCount = 0;
+private int totalPotionsUsedOverall = 0;
+    private int totalSkillsUsedOverall = 0;
+    private int totalShieldsUsedOverall = 0;
 private int getMaxPotionUse() {
     return Math.min(7, Math.max(3, currentLevel + 2));
 }
 
 
 private int getMaxSkillUse() {
+    if (isInfinityWar) return 4;
     if (currentLevel <= 2) {
         return 0;
     } else if (currentLevel == 3 || currentLevel == 4) {
@@ -47,7 +52,6 @@ private int getMaxSkillUse() {
         return 4;
     }
 }
-
 
 private Clip bgmClip;
 private Item[] itemBox = new Item[10];
@@ -429,27 +433,60 @@ private void showPlayerHitEffect(int damage) {
 
 
 private void handleEnemyDefeat() {
-    if (isBreakTime) return; // दोहोरिएर नचलोस् भन्नका लागि
+    if (isBreakTime) return;
     isBreakTime = true;
-    enemyAggro = false; // अर्को दुश्मन आउँदा फेरि Player कै पहिलो आक्रमण कुर्छ
+    enemyAggro = false;
 
     playSound("sounds/enemy_dead.wav");
     logTextArea.append("★ " + enemy.getName() + " をたおした！\n");
 
-    // दुश्मनको इमेज अस्थायी रूपमा लुकाउने र Death Box देखाउने
     enemyImageLabel.setVisible(false);
     showEnemyDeathBox(enemy.getName());
 
     enemyCount++;
+    totalInfinityKills++; // Story र Infinity दुवैको लागि सुरुदेखिको कुल मारेको दुश्मन गन्छ
     player.gainExp(50);
     logTextArea.append("EXP +50!\n");
 
-    // २.५ सेकेन्डको ब्रेक (यो समयमा Player ले Potion/Shop चलाएर Recover गर्न सक्छ)
+    if (isInfinityWar) {
+        gold += 30;
+        goldLabel.setText("Gold: " + gold + " G");
+        logTextArea.append("♾ Infinity Kills: " + totalInfinityKills + " (+30 G)\n");
+
+        // प्रत्येक ३० दुश्मन मारेपछि +10,000 Gold बोनस
+        if (totalInfinityKills % 30 == 0) {
+            gold += 10000;
+            goldLabel.setText("Gold: " + gold + " G");
+            playSound("sounds/victory.wav");
+            showGoldPopup("+10,000 GOLD!");
+            JOptionPane.showMessageDialog(
+                this,
+                "🎉 MILESTONE REACHED! 🎉\n" +
+                totalInfinityKills + " ENEMIES DEFEATED IN INFINITY WAR!\n" +
+                "Reward: +10,000 GOLD!\n" +
+                "Current Gold: " + gold + " G",
+                "INFINITY WAR BONUS",
+                JOptionPane.INFORMATION_MESSAGE
+            );
+        }
+
+        // Infinity War मा लेभल र ब्याकग्राउन्ड बदलिँदैन; तर प्रत्येक १० किलमा Potion/Shield रिचार्ज हुन्छ
+        if (totalInfinityKills % 10 == 0) {
+            potionUseCount = 0;
+            skillUseCount = 0;
+            safeZoneUseCount = 0;
+            safeZoneButton.setText("SAFE SHIELD (3)");
+            safeZoneButton.setEnabled(true);
+            skillButton.setEnabled(true);
+            logTextArea.append("🔄 10 Kills Bonus: Potion, Skill & Shield Recharged!\n");
+        }
+    }
+
     Timer breakTimer = new Timer(2500, e -> {
         isBreakTime = false;
 
-        // 1 Level = 7 enemies
-        if (enemyCount >= 7) {
+        // Story Mode मा मात्र ७ दुश्मनपछि Level र Background बदलिन्छ
+        if (!isInfinityWar && enemyCount >= 7) {
             if (currentLevel >= 5) {
                 stopBGM();
                 playSound("sounds/victory.wav");
@@ -458,13 +495,14 @@ private void handleEnemyDefeat() {
                 return;
             }
 
-            // Start next level
             currentLevel++;
             enemyCount = 0;
             updateBackground();
+
             potionUseCount = 0;
-         skillUseCount = 0;
-           safeZoneUseCount = 0;
+            skillUseCount = 0;
+            safeZoneUseCount = 0;
+
             gold += 50;
             goldLabel.setText("Gold: " + gold + " G");
 
@@ -472,11 +510,9 @@ private void handleEnemyDefeat() {
             player.setHp(player.getMaxHp());
             player.setAtk(player.getAtk() + 10);
 
-            potionUseCount = 0;
-            skillUseCount = 0;
-            safeZoneUseCount = 0;
             safeZoneButton.setText("SAFE SHIELD (3)");
             safeZoneButton.setEnabled(true);
+            skillButton.setEnabled(getMaxSkillUse() > 0);
 
             JOptionPane.showMessageDialog(
                 this,
@@ -487,7 +523,7 @@ private void handleEnemyDefeat() {
             );
         }
 
-        enemyImageLabel.setLocation(750, 50); // नयाँ दुश्मनलाई दायाँ छेउबाट पठाउने
+        enemyImageLabel.setLocation(750, 50);
         enemyImageLabel.setVisible(true);
         spawnEnemy();
         updateDisplay();
@@ -495,7 +531,6 @@ private void handleEnemyDefeat() {
     breakTimer.setRepeats(false);
     breakTimer.start();
 }
-
 // दुश्मन मर्दा स्क्रिनको बीचमा देखिने Death Box
 private void showEnemyDeathBox(String enemyName) {
     JLabel deathBox = new JLabel(
@@ -540,8 +575,9 @@ private void startEnemyAI() {
         int distance = Math.abs(pX - eX);
 
         // Enemy moves toward player
+       // Enemy moves toward player (Infinity War मा किल बढेसँगै दुश्मन छिटो दौडिन्छ)
         if (distance > 390) {
-            int speed = 5;
+            int speed = isInfinityWar ? Math.min(14, 5 + (totalInfinityKills / 5)) : 5;
             if (eX > pX) {
                 enemyImageLabel.setLocation(eX - speed, enemyImageLabel.getY());
             } else {
@@ -552,41 +588,46 @@ private void startEnemyAI() {
                 return;
             }
 
-            // Attack every 1.2 seconds
+            // Infinity War मा किल बढेसँगै दुश्मनले झन् छिटो-छिटो आक्रमण गर्छ (1.2s बाट घटेर 0.5s सम्म)
+            long attackCooldown = isInfinityWar
+                ? Math.max(500, 1200 - (totalInfinityKills * 20L))
+                : 1200;
+
             long now = System.currentTimeMillis();
-            if (now - lastEnemyAttackTime >= 1200) {
-                lastEnemyAttackTime = now;
+if (now - lastEnemyAttackTime >= attackCooldown) {
+    lastEnemyAttackTime = now;
 
-                int oldPlayerHp = player.getHp();
-                String result = enemy.attack(player);
-                int playerDamage = Math.max(0, oldPlayerHp - player.getHp());
+    int oldPlayerHp = player.getHp();
+    String result = enemy.attack(player);
+    int playerDamage = Math.max(0, oldPlayerHp - player.getHp());
 
-                if (playerDamage > 0) {
-                    showPlayerHitEffect(playerDamage);
-                    showDamageEffect("-" + playerDamage + "!", playerImageLabel.getX() + 180, playerImageLabel.getY() + 80, Color.RED, true);
-                }
+    if (playerDamage > 0) {
+        showPlayerHitEffect(playerDamage);
+        showDamageEffect("-" + playerDamage + "!", playerImageLabel.getX() + 180, playerImageLabel.getY() + 80, Color.RED, true);
+    }
 
-                logTextArea.append("MONSTAR ATTACK! " + result + "\n");
-                updateDisplay();
+    logTextArea.append("MONSTAR ATTACK! " + result + "\n");
+    updateDisplay();
 
-                if (!player.isAlive()) {
-                    battleEnded = true;
-                    enemyAiTimer.stop();
-                    stopBGM();
-                    showGameOverScreen();
-                }
+    if (!player.isAlive()) {
+        battleEnded = true;
+        enemyAiTimer.stop();
+        stopBGM();
+       showGameOverScreen();
             }
         }
-    });
+    }
+});
 
-    enemyAiTimer.start();
+enemyAiTimer.start();
 }
 
-
 private void updateBackground() {
-    String bgFile = "sky.png"; // Default Level 1
+    String bgFile = "sky.png";
 
-    if (currentLevel == 1) {
+    if (isInfinityWar) {
+        bgFile = "finalbattle.jpg"; // Infinity War मा सधैं एउटै ब्याकग्राउन्ड रहन्छ
+    } else if (currentLevel == 1) {
         bgFile = "sky.png";
     } else if (currentLevel == 2) {
         bgFile = "marubhumi.jpg";
@@ -646,24 +687,41 @@ private void showGoldPopup(String text) {
 
 
 public BattleGame(Player player) {
-    this(player, null);
+    this(player, null, false);
+}
+
+public BattleGame(Player player, boolean isInfinityWar) {
+    this(player, null, isInfinityWar);
 }
 
 public BattleGame(GameSaveManager.SaveData data) {
-    this(createPlayerFromSave(data), data);
+    this(createPlayerFromSave(data), data, false);
 }
 
-private BattleGame(Player player, GameSaveManager.SaveData data) {
+private BattleGame(Player player, GameSaveManager.SaveData data, boolean isInfinityWar) {
 
     this.player = player;
+    this.isInfinityWar = isInfinityWar;
+    
 
-    if (data != null) {
-        currentLevel = data.currentStage;
-        enemyCount = data.enemyDefeated;
-        potionUseCount = data.usedPotion;
-        skillUseCount = data.usedSkill;
+    // Infinity War मा मात्र सुरुवाती HP 500 बनाउने (Story Mode मा पहिलेकै रहन्छ)
+    if (isInfinityWar && data == null) {
+        player.setMaxHp(500);
+        player.setHp(500);
     }
 
+   if (data != null) {
+        currentLevel = data.currentStage;
+        enemyCount = data.enemyDefeated;
+        totalInfinityKills = data.enemyDefeated;
+        potionUseCount = data.usedPotion;
+        totalPotionsUsedOverall = data.usedPotion;
+        skillUseCount = data.usedSkill;
+        totalSkillsUsedOverall = data.usedSkill;
+        safeZoneUseCount = data.usedsafeZone;
+        totalShieldsUsedOverall = data.usedsafeZone;
+        gold = data.Gold;
+    }
     // Window settings
     setTitle("RPG BATTLE GAME");
     setSize(1200, 750);
@@ -890,6 +948,7 @@ skillButton.addActionListener(e -> {
     lastEnemyAttackTime = System.currentTimeMillis();
 
     skillUseCount++;
+    totalSkillsUsedOverall++;
 
     playSound("sounds/skill.wav");
 
@@ -925,15 +984,18 @@ potionButton.addActionListener(e -> {
             return;
         }
 
-        String result = player.usePotion();
+     String result = player.usePotion();
+
+        // Infinity War Mode मा Potion को पावर अझ बढी (+150 Extra HP) बनाउने
+        if (isInfinityWar) {
+            int bonusHeal = 150;
+            int newHp = Math.min(player.getMaxHp(), player.getHp() + bonusHeal);
+            player.setHp(newHp);
+            result += " (♾ Infinity Boost: +" + bonusHeal + " Extra HP!)";
+        }
 
         potionUseCount++;
-
-        logTextArea.append(result + "\n");
-        logTextArea.append(
-            "Potion Used: " + potionUseCount
-            + " / " + maxPotion + "\n"
-        );
+        totalPotionsUsedOverall++;
 
         updateDisplay();
 
@@ -949,7 +1011,7 @@ saveButton.addActionListener(e -> {
     isSaving = true;
 
     try {
-
+        // १. अब Save Slot / Battle Name मात्र माग्ने
         String slotName = JOptionPane.showInputDialog(
             this,
             "Enter Save Slot Name:"
@@ -959,51 +1021,31 @@ saveButton.addActionListener(e -> {
             return;
         }
 
-        String idText = JOptionPane.showInputDialog(
-            this,
-            "Enter Player ID:"
+        // २. Character को नाम अनुसार Player ID आफैं सेट गर्ने (Bhola = 101, Biyon = 102)
+        int playerId = getAutoPlayerId(player.getName());
+        
+
+    GameSaveManager.saveFullGameData(
+            playerId,
+            slotName.trim(),
+            player,
+            enemy,
+            currentLevel,
+            totalPotionsUsedOverall,
+            totalSkillsUsedOverall,
+            totalInfinityKills,
+            totalShieldsUsedOverall,
+            gold
         );
-
-        if (idText == null || idText.trim().isEmpty()) {
-            return;
-        }
-
-        try {
-            int playerId = Integer.parseInt(idText.trim());
-
-            GameSaveManager.saveFullGameData(
-                playerId,
-                slotName.trim(),
-                player,
-                enemy,
-                currentLevel,
-                potionUseCount,
-                skillUseCount,
-                enemyCount,
-                safeZoneUseCount,
-                gold
-            );
-
-            JOptionPane.showMessageDialog(
-                this,
-                "Game Saved Successfully!"
-            );
-
-        } catch (NumberFormatException ex) {
-
-            JOptionPane.showMessageDialog(
-                this,
-                "Invalid Player ID!"
-            );
-        }
+        JOptionPane.showMessageDialog(
+            this,
+            "Game Saved Successfully!\nCharacter: " + player.getName() + " (Player ID: " + playerId + ")"
+        );
 
     } finally {
         isSaving = false;
     }
 });
-
-
-
 itemButton.addActionListener(e -> {
 
     isSaving = true;
@@ -1174,6 +1216,7 @@ private void activateSafeZone() {
     }
 
     safeZoneUseCount++;
+    totalShieldsUsedOverall++;
     safeZoneActive = true;
     safeZoneSeconds = 3;
 
@@ -1302,21 +1345,22 @@ private static Player createPlayerFromSave(
 }
     
  
-    // 他メソッド（updateDisplay, endGame, choicePlayer, spawnEnemy 等）はそのまま記述
-    private void updateDisplay() {
+   private void updateDisplay() {
+        String modeInfo = isInfinityWar
+            ? String.format("♾ INFINITY | Kills: %d (Next 10k Gold: %d)", totalInfinityKills, 30 - (totalInfinityKills % 30))
+            : String.format("Stage %d/5", currentLevel);
+
         statusLabel.setText(String.format(
-    "【%s】 Player Lv.%d | Stage %d | HP: %d/%d  vs  【%s】 Stage %d | HP: %d/%d",
-    player.getName(),
-    player.getLevel(),
-    currentLevel,
-    player.getHp(),
-    player.getMaxHp(),
-    enemy.getName(),
-    currentLevel,
-    enemy.getHp(),
-    enemy.getMaxHp()
-));
-                
+            "【%s】 Lv.%d | %s | HP: %d/%d  vs  【%s】 HP: %d/%d",
+            player.getName(),
+            player.getLevel(),
+            modeInfo,
+            player.getHp(),
+            player.getMaxHp(),
+            enemy.getName(),
+            enemy.getHp(),
+            enemy.getMaxHp()
+        ));
                playerHpBar.setMaximum(player.getMaxHp());
 playerHpBar.setValue(player.getHp());
 
@@ -1346,8 +1390,24 @@ if (player.getHp() > player.getMaxHp() * 0.6) {
         attackButton.setEnabled(false); // ボタンをむこうか
         logTextArea.append("【ゲームしゅうりょう】ウィンドウをとじてください。\n");
     }
+// Character को नाम अनुसार निश्चित Player ID दिने मेथड
+private int getAutoPlayerId(String charName) {
+    if (charName == null) return 101;
 
+    String name = charName.trim().toLowerCase();
 
+    if (name.contains("bhola")) {
+        return 101;
+    } else if (name.contains("biyon")) {
+        return 102;
+    } else if (name.contains("lady boss") || name.contains("ladyboss")) {
+        return 103;
+    } else if (name.contains("big boss") || name.contains("bigboss")) {
+        return 104;
+    }
+
+    return 101;
+}
     private void choicePlayer() {
          this.player = player;
         
@@ -1383,39 +1443,92 @@ if (player.getHp() > player.getMaxHp() * 0.6) {
 private void spawnEnemy() {
     int extraHp = (currentLevel - 1) * 30;
     int extraAtk = (currentLevel - 1) * 15;
-   if (enemyCount == 0) {
-        enemy = new Enemy("chotu", 100 + extraHp, 20 + extraAtk, 5, 5, 10, "chotuenemy.png");
-        logTextArea.append("【だい（No.）1せん（Battle）】スライム があらわれた！\n");
 
-    } else if (enemyCount == 1) {
-        enemy = new Enemy("boss", 90 + extraHp, 15 + extraAtk, 5, 5, 10, "enemyboss.png");
-        logTextArea.append("【だい（No.）2せん（Battle）】ゴブリン があらわれた！\n");
+    if (isInfinityWar) {
+        // १. उपलब्ध दुश्मनका इमेज र बेस नामहरू
+        String[] baseNames = {"chotu", "boss", "tiger", "lagartha", "IRONBOSS", "MONSTAR", "BULBORIN"};
+        String[] baseImages = {"chotuenemy.png", "enemyboss.png", "tiger.png", "lagartha.png", "ironman.png", "MONSTAR.png", "bulborin.png"};
 
-    } else if (enemyCount == 2) {
-        enemy = new Enemy("tiger", 160 + extraHp, 24 + extraAtk, 5, 5, 10, "tiger.png");
-        logTextArea.append("⚠ WARNING ⚠\nFINAL BOSS APPEARED!\n");
+        // २. AI/Procedural Titles (जसले हरेक दुश्मनलाई नयाँ रूप र शक्ति दिन्छ)
+        String[] aiTitles = {
+            "SHADOW", "CYBER", "DARK", "INFERNO", "MEGA", "CURSED", "OMEGA", "PHANTOM", "TITAN", "VOID"
+        };
 
-    } else if (enemyCount == 3) {
-        enemy = new Enemy("lagartha", 180 + extraHp, 25 + extraAtk, 10, 10, 10, "lagartha.png");
-        logTextArea.append("WARNING\nLAGARTHA IS COMING!\n");
+        java.util.Random rand = new java.util.Random();
+        int idx = rand.nextInt(baseNames.length);
+        String title = aiTitles[rand.nextInt(aiTitles.length)];
 
-    } else if (enemyCount == 4) {
-        enemy = new Enemy("IRONBOSS", 200 + extraHp, 20 + extraAtk, 10, 7, 15, "ironman.png");
-        logTextArea.append("WARNING\nIRONMAN AAGAYA!\n");
+        // किल संख्या बढ्दै जाँदा दुश्मन झन् बलियो र अनौठो बन्दै जान्छ
+       int scaleHp = (totalInfinityKills * 25) + rand.nextInt(50);
+        int scaleAtk = (totalInfinityKills * 2) + rand.nextInt(8);
 
-    } else if (enemyCount == 5) {
-        enemy = new Enemy("MONSTAR", 200 + extraHp, 15 + extraAtk, 15, 8, 10, "MONSTAR.png");
-        logTextArea.append("I'M THE MONSTAR!\n");
-    } else if (enemyCount == 6) {
-        enemy = new Enemy("BULBORIN", 200 + extraHp, 20 + extraAtk, 20, 8, 20, "bulborin.png");
-        logTextArea.append("BULBORINiscomming!\n");
+        String generatedName = title + " " + baseNames[idx];
+        int finalHp = 120 + extraHp + scaleHp;
+        int finalAtk = 20 + extraAtk + scaleAtk;
+        int finalDef = 5 + totalInfinityKills + rand.nextInt(6);
+        int finalSpeed = 10 + (totalInfinityKills / 2);
+
+        enemy = new Enemy(generatedName, finalHp, finalAtk, finalDef, finalSpeed, 15, baseImages[idx]);
+
+        // ३. एउटै इमेजलाई पनि Random Size र कलर फिल्टर दिएर "नयाँ डिजाइन" जस्तो बनाउने
+        ImageIcon rawIcon = new ImageIcon(baseImages[idx]);
+        int randomW = 200 + rand.nextInt(70); // 200 देखि 270 चौडाइ
+        int randomH = 300 + rand.nextInt(70); // 300 देखि 370 उचाइ
+        Image scaledImg = rawIcon.getImage().getScaledInstance(randomW, randomH, Image.SCALE_SMOOTH);
+
+        // ५०% चान्समा दुश्मनको रङ (Tint/Hue) बदलेर Mutant/Cyber लुक दिने
+        if (rand.nextBoolean()) {
+            java.awt.image.BufferedImage tinted = new java.awt.image.BufferedImage(
+                randomW, randomH, java.awt.image.BufferedImage.TYPE_INT_ARGB
+            );
+            Graphics2D g2 = tinted.createGraphics();
+            g2.drawImage(scaledImg, 0, 0, null);
+            Color[] auraColors = {
+                new Color(255, 0, 0, 65),     // रातो Inferno लुक
+                new Color(140, 0, 255, 65),   // बैजनी Shadow लुक
+                new Color(0, 220, 255, 65),   // नीलो Cyber लुक
+                new Color(255, 180, 0, 65)    // सुनौलो Omega लुक
+            };
+            g2.setComposite(AlphaComposite.SrcAtop);
+            g2.setColor(auraColors[rand.nextInt(auraColors.length)]);
+            g2.fillRect(0, 0, randomW, randomH);
+            g2.dispose();
+            enemyImageLabel.setIcon(new ImageIcon(tinted));
+        } else {
+            enemyImageLabel.setIcon(new ImageIcon(scaledImg));
+        }
+
+        logTextArea.append("♾ [WAVE " + currentLevel + " | KILL #" + (totalInfinityKills + 1) + "] "
+                + generatedName + " (HP:" + finalHp + " ATK:" + finalAtk + ") प्रकट भयो!\n");
+
+    } else {
+        // पुरानो STORY MODE को क्रम
+        if (enemyCount == 0) {
+            enemy = new Enemy("chotu", 100 + extraHp, 20 + extraAtk, 5, 5, 10, "chotuenemy.png");
+            logTextArea.append("【だい（No.）1せん（Battle）】スライム があらわれた！\n");
+        } else if (enemyCount == 1) {
+            enemy = new Enemy("boss", 90 + extraHp, 15 + extraAtk, 5, 5, 10, "enemyboss.png");
+            logTextArea.append("【だい（No.）2せん（Battle）】ゴブリン があらわれた！\n");
+        } else if (enemyCount == 2) {
+            enemy = new Enemy("tiger", 160 + extraHp, 24 + extraAtk, 5, 5, 10, "tiger.png");
+            logTextArea.append("⚠ WARNING ⚠\nFINAL BOSS APPEARED!\n");
+        } else if (enemyCount == 3) {
+            enemy = new Enemy("lagartha", 180 + extraHp, 25 + extraAtk, 10, 10, 10, "lagartha.png");
+            logTextArea.append("WARNING\nLAGARTHA IS COMING!\n");
+        } else if (enemyCount == 4) {
+            enemy = new Enemy("IRONBOSS", 200 + extraHp, 20 + extraAtk, 10, 7, 15, "ironman.png");
+            logTextArea.append("WARNING\nIRONMAN AAGAYA!\n");
+        } else if (enemyCount == 5) {
+            enemy = new Enemy("MONSTAR", 200 + extraHp, 15 + extraAtk, 15, 8, 10, "MONSTAR.png");
+            logTextArea.append("I'M THE MONSTAR!\n");
+        } else if (enemyCount == 6) {
+            enemy = new Enemy("BULBORIN", 200 + extraHp, 20 + extraAtk, 20, 8, 20, "bulborin.png");
+            logTextArea.append("BULBORINiscomming!\n");
+        }
+        enemyImageLabel.setIcon(enemy.getIcon());
     }
-    
-    
 
     playerImageLabel.setIcon(player.getIcon());
-    enemyImageLabel.setIcon(enemy.getIcon());
-
     updateDisplay();
 
     logTextArea.append("野生の" + enemy.getName() + " が現れた！\n");
@@ -1672,5 +1785,3 @@ private void openShop() {
         goldLabel.setText("Gold: " + gold + " G");
     }
    } 
-   
-    

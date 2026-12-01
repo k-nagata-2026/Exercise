@@ -94,21 +94,21 @@ public class HomeScreen extends JFrame {
         });
     }
 
-    // LOAD र DELETE गर्ने डायलग खोल्ने मेथड
+   // LOAD र DELETE गर्ने डायलग खोल्ने मेथड (पूरा विवरणसहित)
     private void openLoadGameDialog() {
-        java.util.List<Integer> idList = GameSaveManager.getSaveIdList();
+        java.util.List<String> summaryList = GameSaveManager.getSaveSummaryList();
 
-        if (idList == null || idList.isEmpty()) {
+        if (summaryList == null || summaryList.isEmpty()) {
             JOptionPane.showMessageDialog(this, "No Save Data Found! / セーブデータがありません。");
             return;
         }
 
-        JComboBox<Integer> saveComboBox = new JComboBox<>(idList.toArray(new Integer[0]));
-        saveComboBox.setSelectedItem(idList.get(idList.size() - 1));
-        saveComboBox.setFont(new Font("Arial", Font.BOLD, 16));
+        JComboBox<String> saveComboBox = new JComboBox<>(summaryList.toArray(new String[0]));
+        saveComboBox.setSelectedIndex(summaryList.size() - 1); // अन्तिम सेभ छानिएको हुने
+        saveComboBox.setFont(new Font("Meiryo", Font.BOLD, 14));
 
         JPanel panel = new JPanel(new java.awt.GridLayout(2, 1, 5, 10));
-        panel.add(new JLabel("Select Your Save ID / セーブIDを選択:"));
+        panel.add(new JLabel("Select Your Save Data / セーブデータを選択:"));
         panel.add(saveComboBox);
 
         Object[] options = {"▶ LOAD / ロード", "🗑 DELETE / 削除", "Cancel"};
@@ -125,7 +125,10 @@ public class HomeScreen extends JFrame {
         );
 
         if (saveComboBox.getSelectedItem() == null) return;
-        int chosenId = (Integer) saveComboBox.getSelectedItem();
+
+        // "ID: 5 | Bhola..." बाट बीचको 5 (SAVEID) निकाल्ने
+        String selectedText = (String) saveComboBox.getSelectedItem();
+        int chosenId = Integer.parseInt(selectedText.split("\\|")[0].replace("ID:", "").trim());
 
         // १. यदि LOAD थिचियो भने
         if (choice == 0) {
@@ -146,8 +149,8 @@ public class HomeScreen extends JFrame {
         else if (choice == 1) {
             int confirm = JOptionPane.showConfirmDialog(
                 this,
-                "Are you sure you want to permanently delete Save ID: " + chosenId + " from the database?\n" +
-                "データベースから「Save ID: " + chosenId + "」を完全に削除しますか？",
+                "Are you sure you want to permanently delete:\n" + selectedText + "\n\n" +
+                "データベースからこのセーブデータを完全に削除しますか？",
                 "Confirm Delete / 削除確認",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE
