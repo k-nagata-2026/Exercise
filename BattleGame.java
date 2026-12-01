@@ -144,10 +144,10 @@ public class BattleGame extends JFrame {
 
     // ゲームしゅうりょうじにボタンをおせなくするしょり
     private void endGame() {
-    skillButton.setEnabled(false); // ボタンをむこうか（Disable）
-    defenseButton.setEnabled(false);//守るボタンを無効化
-    itemButton.setEnabled(false);//アイテムボタンを無効化
-    logTextArea.append("【ゲームしゅうりょう（Game End）】ウィンドウをとじてください。\n");
+        skillButton.setEnabled(false); // ボタンをむこうか（Disable）
+        defenseButton.setEnabled(false);//守るボタンを無効化
+        itemButton.setEnabled(false);//アイテムボタンを無効化
+        logTextArea.append("【ゲームしゅうりょう（Game End）】ウィンドウをとじてください。\n");
     }
     
     // 次のプレイヤーにきりかえるしょり
@@ -3032,7 +3032,18 @@ public class BattleGame extends JFrame {
 
         spawnEnemy();
         enemyIcon();
+
+        //戦闘開始時に生きている先頭キャラを操作キャラにして見た目を更新する
+        for (int i = 0; i < party.size(); i++) {
+            if (party.get(i).isAlive()) {
+                currentPlayerIndex = i;
+                player = party.get(i);
+                break;
+            }
+        }
+
         updateDisplay();
+        updatePlayerVisuals();
         cardLayout.show(mainPanel, "BATTLE");
     } 
 
