@@ -312,4 +312,61 @@ public class GameSaveManager {
         }
         return gameData;
     }
+
+    // ==========================================
+    // 🏆 ハイスコア（ランキング）  ※ テーブル GAME_HIGHSCORE が必要（無ければ失敗するだけで、ゲームは止まらない）
+    // CREATE TABLE game_highscore (
+    //     score_id     NUMBER PRIMARY KEY,
+    //     player_no    NUMBER,
+    //     player_level NUMBER,
+    //     score        NUMBER,
+    //     score_date   TIMESTAMP
+    // );
+    // ==========================================
+    public static String saveScore(int playerNo, int level, int score, Timestamp date) {
+        try (Connection conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD)) {
+            int newId = 1;
+            try (PreparedStatement ps = conn.prepareStatement("SELECT NVL(MAX(SCORE_ID), 0) + 1 FROM game_highscore");
+                 ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    newId = rs.getInt(1);
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO game_highscore (SCORE_ID, PLAYER_NO, PLAYER_LEVEL, SCORE, SCORE_DATE) VALUES (?, ?, ?, ?, ?)")) {
+                ps.setInt(1, newId);
+                ps.setInt(2, playerNo);
+                ps.setInt(3, level);
+                ps.setInt(4, score);
+                ps.setTimestamp(5, date);
+                ps.executeUpdate();
+            }
+            return null; // 成功
+        } catch (SQLException e) {
+            System.out.println("スコア保存に失敗: " + e.getMessage());
+            return e.getMessage();
+        }
+    }
+
+    // 上位 limit 件。各行: { スコア, プレイヤー番号, レベル, 日付 }。DBに繋がらない / テーブルが無いときは null
+    public static List<String[]> getTopScores(int limit) {
+        List<String[]> rows = new ArrayList<>();
+        String sql = "SELECT * FROM (SELECT SCORE, PLAYER_NO, PLAYER_LEVEL, SCORE_DATE FROM game_highscore "
+                + "ORDER BY SCORE DESC) WHERE ROWNUM <= ?";
+        try (Connection conn = DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String date = String.valueOf(rs.getTimestamp(4));
+                    rows.add(new String[] { String.valueOf(rs.getInt(1)), String.valueOf(rs.getInt(2)),
+                            String.valueOf(rs.getInt(3)), date.length() >= 10 ? date.substring(0, 10) : date });
+                }
+            }
+            return rows;
+        } catch (SQLException e) {
+            System.out.println("ランキング取得に失敗: " + e.getMessage());
+            return null;
+        }
+    }
 }
