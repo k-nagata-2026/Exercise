@@ -6,6 +6,13 @@ public class Enemy extends Character {
     private int dropCoin;
     private List<Skill> skills = new ArrayList<>(); // DBから読み込む敵のスキル一覧
 
+    //状態異常・デバフ管理用フィールド
+    private int burnTurns = 0;      // 火傷の残りターン
+    private int burnDamage = 0;     // 火傷の毎ターンダメージ
+    private boolean frozen = false; // 凍結状態（1回行動不能）
+    private int atkDownTurns = 0;   // 感電（攻撃力ダウン）の残りターン
+    private int mgcDownTurns = 0;   // 水浸し（魔力ダウン）の残りターン
+
     // DBのENEMYテーブルの値をそのまま使って生成するコンストラクタ
     public Enemy(String name, int hp, int atk, int mgc, String imagePath, int rewardExp, int dropCoin) {
         super(name, hp, atk, mgc, imagePath, 1);
@@ -13,13 +20,47 @@ public class Enemy extends Character {
         this.dropCoin = dropCoin;
     }
 
+    // 攻撃力取得（感電中は0.7倍になる）
     public int getAtk() {
+        if (atkDownTurns > 0) {
+            return Math.max(1, (int)(this.atk * 0.7));
+        }
         return this.atk;
+    }
+
+    // 魔力取得（水浸し中は0.7倍になる）
+    @Override
+    public int getMgc() {
+        if (mgcDownTurns > 0) {
+            return Math.max(1, (int)(this.mgc * 0.7));
+        }
+        return this.mgc;
     }
 
     public void setAtk(int atk) {
         this.atk = atk;
     }
+
+    // 状態異常の付与・管理メソッド
+    public void applyBurn(int turns, int damage) {
+        this.burnTurns = turns;
+        this.burnDamage = Math.max(1, damage);
+    }
+
+    public int getBurnTurns() { return burnTurns; }
+    public int getBurnDamage() { return burnDamage; }
+    public void decrementBurnTurns() { if (burnTurns > 0) burnTurns--; }
+
+    public boolean isFrozen() { return frozen; }
+    public void setFrozen(boolean frozen) { this.frozen = frozen; }
+
+    public void applyAtkDown(int turns) { this.atkDownTurns = turns; }
+    public int getAtkDownTurns() { return atkDownTurns; }
+    public void decrementAtkDownTurns() { if (atkDownTurns > 0) atkDownTurns--; }
+
+    public void applyMgcDown(int turns) { this.mgcDownTurns = turns; }
+    public int getMgcDownTurns() { return mgcDownTurns; }
+    public void decrementMgcDownTurns() { if (mgcDownTurns > 0) mgcDownTurns--; }
 
     public int getRewardExp() {
         return this.rewardExp;

@@ -9,12 +9,22 @@ public class Player extends Character {
     private int incHp = 0;
     private int incPow = 0;
     private int incMgc = 0;
-    // 戦闘中限定のバフ管理用変数
+
+    // 戦闘中限定のバフ・状態管理用変数
     private int battleAtkBuff = 0;
     private int battleMgcBuff = 0;
     private int atkBuffCount = 0;
     private int mgcBuffCount = 0;
     public static final int MAX_BUFF_STACK = 10; // 累積上限10回
+
+    //カウンター・ダメージ軽減・デバフ用
+    private double counterMultiplier = 0.0; // 0より大きい間カウンター状態
+    private double damageCutRate = 0.0;     // 受けるダメージ軽減率（0.3なら30%軽減）
+    private int damageCutTurns = 0;         // 軽減の残りターン
+    private boolean stunned = false;        // 行動不能などの状態異常
+    private int atkDebuff = 0;              // 敵から受けた攻撃ダウン
+    private int mgcDebuff = 0;              // 敵から受けた魔力ダウン
+
     //精霊用のフィールド
     private boolean isSummoned = false;
     private String originalName;
@@ -68,12 +78,12 @@ public class Player extends Character {
 
     @Override 
     public int getAtk() {
-        return this.atk + this.battleAtkBuff; // 元のatk(装備込み) ＋ 戦闘バフ
+        return Math.max(1, this.atk + this.battleAtkBuff - this.atkDebuff); // 元のatk(装備込み) ＋ 戦闘バフ − デバフ
     }
 
     @Override 
     public int getMgc() {
-        return this.mgc + this.battleMgcBuff; // 元のmgc(装備込み) ＋ 戦闘バフ
+        return Math.max(1, this.mgc + this.battleMgcBuff - this.mgcDebuff); // 元のmgc(装備込み) ＋ 戦闘バフ − デバフ
     }
 
     public int getExp() {return this.exp;}
@@ -187,29 +197,12 @@ public class Player extends Character {
         }
     }
 
-    public void setHp(int hp) {
-        this.hp = hp;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public void setAtk(int atk) {
-        this.atk = atk;
-    }
-
-    public void setMgc(int mgc) {
-        this.mgc = mgc;
-    }
-
-    public void setMaxHp(int maxHp) {
-        this.maxHp = maxHp;
-    }
-
-    public void setLevel(int level) {
-        this.level = level;
-    }
+    public void setHp(int hp) { this.hp = hp; }
+    public void setName(String name) { this.name = name; }
+    public void setAtk(int atk) { this.atk = atk; }
+    public void setMgc(int mgc) { this.mgc = mgc; }
+    public void setMaxHp(int maxHp) { this.maxHp = maxHp; }
+    public void setLevel(int level) { this.level = level; }
 
     // 攻撃力バフを追加（上限10回まで。実際に増えた量を返す）
     public int addAtkBuff(int amount) {
@@ -229,6 +222,50 @@ public class Player extends Character {
         return amount;
     }
 
+    //カウンター設定
+    public void setCounterMultiplier(double multiplier) {
+        this.counterMultiplier = multiplier;
+    }
+
+    public double getCounterMultiplier() {
+        return this.counterMultiplier;
+    }
+
+    public boolean isCountering() {
+        return this.counterMultiplier > 0;
+    }
+
+    // 被ダメージ軽減（受下）設定
+    public void applyDamageCut(double rate, int turns) {
+        this.damageCutRate = Math.min(0.75, this.damageCutRate + rate); // 最大75%軽減まで
+        this.damageCutTurns = Math.max(this.damageCutTurns, turns);
+    }
+
+    public double getDamageCutRate() {
+        return (damageCutTurns > 0) ? damageCutRate : 0.0;
+    }
+
+    public void decrementDamageCutTurns() {
+        if (damageCutTurns > 0) {
+            damageCutTurns--;
+            if (damageCutTurns == 0) damageCutRate = 0.0;
+        }
+    }
+
+    //デバフ・状態異常付与とお祓い解除
+    public void setStunned(boolean stunned) { this.stunned = stunned; }
+    public boolean isStunned() { return stunned; }
+    public void addAtkDebuff(int amount) { this.atkDebuff += Math.max(1, amount); }
+    public void addMgcDebuff(int amount) { this.mgcDebuff += Math.max(1, amount); }
+
+    public boolean cleanseDebuffs() {
+        boolean hadDebuff = (stunned || atkDebuff > 0 || mgcDebuff > 0);
+        stunned = false;
+        atkDebuff = 0;
+        mgcDebuff = 0;
+        return hadDebuff;
+    }
+
     // 戦闘開始時・終了時にバフをリセットする
     public void resetBattleBuffs() {
         revertFromSpirit();
@@ -236,6 +273,12 @@ public class Player extends Character {
         battleMgcBuff = 0;
         atkBuffCount = 0;
         mgcBuffCount = 0;
+        counterMultiplier = 0.0;
+        damageCutRate = 0.0;
+        damageCutTurns = 0;
+        stunned = false;
+        atkDebuff = 0;
+        mgcDebuff = 0;
     }
 
     public void setGrowthRates(int incHp, int incPow, int incMgc) {
@@ -244,81 +287,27 @@ public class Player extends Character {
         this.incMgc = incMgc;
     }
 
-    public boolean isSummoned() {
-        return isSummoned;
-    }
-
-    public void setSummoned(boolean isSummoned) {
-        this.isSummoned = isSummoned;
-    }
-
-    public String getOriginalName() {
-        return originalName;
-    }
-
-    public int getOriginalLevel() {
-        return originalLevel;
-    }
-
-    public void setOriginalLevel(int originalLevel) {
-        this.level = originalLevel;
-    }
-
-    public int getOriginalMaxHp() {
-        return originalMaxHp;
-    }
-
-    public void setOriginalMaxHp(int originalMaxHp) {
-        this.originalMaxHp = originalMaxHp;
-    }
-
-    public int getOriginalAtk() {
-        return originalAtk;
-    }
-
-    public void setOriginalAtk(int originalAtk) {
-        this.originalAtk = originalAtk;
-    }
-    
-    public int getOriginalMgc() {
-        return originalMgc;
-    }
-
-    public void setOriginalMgc(int originalMgc) {
-        this.originalMgc = originalMgc;
-    }
-    
-    public List<Skill> getOriginalSkills() {
-        return originalSkills;
-    }
-
-    public String getOriginalImagePath() {
-        return originalImagePath;
-    }
-
-    public void setOriginalImagePatn(String originalImagePath) {
-        this.originalImagePath = originalImagePath;
-    }
+    public boolean isSummoned() { return isSummoned; }
+    public void setSummoned(boolean isSummoned) { this.isSummoned = isSummoned; }
+    public String getOriginalName() { return originalName; }
+    public int getOriginalLevel() { return originalLevel; }
+    public void setOriginalLevel(int originalLevel) { this.level = originalLevel; }
+    public int getOriginalMaxHp() { return originalMaxHp; }
+    public void setOriginalMaxHp(int originalMaxHp) { this.originalMaxHp = originalMaxHp; }
+    public int getOriginalAtk() { return originalAtk; }
+    public void setOriginalAtk(int originalAtk) { this.originalAtk = originalAtk; }
+    public int getOriginalMgc() { return originalMgc; }
+    public void setOriginalMgc(int originalMgc) { this.originalMgc = originalMgc; }
+    public List<Skill> getOriginalSkills() { return originalSkills; }
+    public String getOriginalImagePath() { return originalImagePath; }
+    public void setOriginalImagePath(String originalImagePath) { this.originalImagePath = originalImagePath; }
 
     // --- 装備関連のメソッド ---
-    public EquipmentItem getEquip1() {
-        return equip1;
-    }
+    public EquipmentItem getEquip1() { return equip1; }
+    public EquipmentItem getEquip2() { return equip2; }
+    public void setEquip1WithoutEffect(EquipmentItem equip1) { this.equip1 = equip1; }
+    public void setEquip2WithoutEffect(EquipmentItem equip2) { this.equip2 = equip2; }
 
-    public EquipmentItem getEquip2() {
-        return equip2;
-    }
-
-    // ロード時など、ステータス再計算なしで装備だけをセットするメソッド
-    public void setEquip1WithoutEffect(EquipmentItem equip1) {
-        this.equip1 = equip1;
-    }
-
-    public void setEquip2WithoutEffect(EquipmentItem equip2) {
-        this.equip2 = equip2;
-    }
-
-    // 装備1に装着、もしくは解除する
     public EquipmentItem equipSlot1(EquipmentItem newEquip) {
         EquipmentItem oldEquip = this.equip1;
         removeEquipStats(oldEquip);
@@ -327,7 +316,6 @@ public class Player extends Character {
         return oldEquip;
     }
 
-    // 装備2に装着、もしくは解除する
     public EquipmentItem equipSlot2(EquipmentItem newEquip) {
         EquipmentItem oldEquip = this.equip2;
         removeEquipStats(oldEquip);
@@ -336,7 +324,6 @@ public class Player extends Character {
         return oldEquip;
     }
 
-    //装備したときステータスを上げる
     private void applyEquipStats(EquipmentItem eq) {
         if (eq == null) return;
         this.atk += eq.getBonusAtk();
@@ -345,20 +332,17 @@ public class Player extends Character {
         this.hp += eq.getBonusHp();
     }
 
-    //装備を外したときステータスを下げる
     private void removeEquipStats(EquipmentItem eq) {
         if (eq == null) return;
         this.atk -= eq.getBonusAtk();
         this.mgc -= eq.getBonusMgc();
         this.maxHp -= eq.getBonusHp();
         if (this.hp > this.maxHp) {
-            this.hp = this.maxHp; // 最大HPが減った分、現在HPがはみ出さないように調整
+            this.hp = this.maxHp;
         }
     }
 
     //ーーー特殊能力付きの装備たちの処理ーーー
-
-    // 強い靴（回避率+20%）を装備しているか（2つ装備なら+40%）戦闘の処理で回避できるようにする
     public double getEvasionBonus() {
         double bonus = 0.0;
         if (equip1 != null && equip1.isStrongBoots()) bonus += 0.20;
@@ -366,17 +350,14 @@ public class Player extends Character {
         return bonus;
     }
 
-    // 大幣（バフ・デバフを1ターンで2回できる）を装備しているかの判定
     public boolean hasOhnusa() {
         return (equip1 != null && equip1.isOhnusa()) || (equip2 != null && equip2.isOhnusa());
     }
 
-    // 店長のエプロン（敵の落とすお金2倍）を装備しているかの判定
     public boolean hasApron() {
         return (equip1 != null && equip1.isApron()) || (equip2 != null && equip2.isApron());
     }
 
-    // 強欲の袋の装備数（1つにつきお金+5）
     public int getGreedPouchCount() {
         int count = 0;
         if (equip1 != null && equip1.isGreedPouch()) count++;
@@ -384,12 +365,10 @@ public class Player extends Character {
         return count;
     }
 
-    // 知恵の袋の装備数（1つにつきアイテム枠+5）
     public int getWisdomPouchCount() {
         int count = 0;
         if (equip1 != null && equip1.getDbNo() == 4) count++;
         if (equip2 != null && equip2.getDbNo() == 4) count++;
         return count;
     }
-
 }

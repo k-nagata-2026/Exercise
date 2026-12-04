@@ -52,6 +52,10 @@ public class BattleGame extends JFrame {
     private JPanel mainPanel;//画面の切り替えに必要な部品
     private int retryCount = 1; // リトライ回数を数えるためのフィールド
     private Player coveringPlayer; // かばうを使ったプレイヤーを保持するフィールド
+    private boolean tailwindActive = false;// 追い風状態か追い風状態じゃないかを判定するフラグ
+    private int bonusActionPlayerIndex = -1;//即行動で引っ張られたキャラクターの番号(-1は誰でもないという意味)
+    private int bonusActionCount = 0;//即行動で引っ張られたキャラクターの行動回数を数える変数(大幣無しは1回、大幣ありは2回)
+    private int resumeAfterBonusIndex = -1;//即行動で引っ張られたキャラクターの行動が終わった後に、元のターンに戻すためのキャラクター番号
 
     //コンストラクタ(一番最初に実行されるメソッド)
     public BattleGame() {
@@ -727,21 +731,149 @@ public class BattleGame extends JFrame {
             @Override
             public void actionPerformed(ActionEvent e) {
                 player.guardFlg = 0; // ガードフラグをリセット
-               
+
                 // ★ 3列グリッド（召喚士は「召喚」ボタンのみ）のダイアログで技を選ぶ
                 Skill selectedSkill = showSkillSelectDialog(player);
 
                 // ×ボタンを押したらウィンドウごと閉じる
                 if (selectedSkill == null) return;
 
-                // 召喚以外ならここで技名ログを出す（召喚の場合は精霊を選んだあとに出す）
-                if (!selectedSkill.getType().equals("召喚")) {
-                    logTextArea.append(player.getName() + " は " + selectedSkill.getName() + " を使った！\n");
+                String sName = selectedSkill.getName();
+                String sType = selectedSkill.getType();
+
+                // 召喚とお金を投げる以外はここで技名ログを出す
+                if (!sType.equals("召喚") && !sName.contains("お金を投げる")) {
+                    logTextArea.append(player.getName() + " は " + sName + " を使った！\n");
                 }
 
-                //技の種類によって処理を分ける
-                if (selectedSkill.getType().equals("単体攻撃")) {
-                    //生きている敵だけをリストに集める
+                // 1. お金を投げる（盗賊）
+                if (sName.contains("お金を投げる")) {
+                    int throwAmount = 0;
+                    while (true) {
+                        String input = JOptionPane.showInputDialog(
+                            BattleGame.this,
+                            "いくら投げますか？（現在の所持金: " + gold + "コイン）",
+                            "お金を投げる",
+                            JOptionPane.QUESTION_MESSAGE
+                        );
+                        if (input == null) return; // キャンセル時はターンを進めない
+                        try {
+                            throwAmount = Integer.parseInt(input.trim());
+                            if (throwAmount <= 0) {
+                                JOptionPane.showMessageDialog(BattleGame.this, "1以上の半角数字を入力してください！");
+                                continue;
+                            }
+                            break;
+                        } catch (NumberFormatException ex) {
+                            JOptionPane.showMessageDialog(BattleGame.this, "半角数字を入力してください！");
+                        }
+                    }
+
+                    logTextArea.append(player.getName() + " は " + sName + " を使った！\n");
+
+                    if (throwAmount > gold) {
+                        // 所持金オーバー：見栄がバレて敵が回復する！
+                        logTextArea.append(throwAmount + "コイン投げようとしたが、お金が足りず見栄がバレた！\n");
+                        for (Enemy enemyInside : enemyParty) {
+                            if (enemyInside.isAlive()) {
+                                int heal = Math.min(throwAmount, Math.max(15, (int)(enemyInside.getMaxHp() * 0.3)));
+                                enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + heal);
+                                showPopupText("+" + heal, Color.GREEN, enemyImageLabels[enemyParty.indexOf(enemyInside)]);
+                                logTextArea.append(enemyInside.getName() + " は大笑いしてHPが " + heal + " 回復した！\n");
+                            }
+                        }
+                    } else {
+                        // 所持金以内：お金を消費して先頭の敵に大ダメージ
+                        gold -= throwAmount;
+                        Enemy aliveEnemy = null;
+                        for (Enemy enemyInside : enemyParty) {
+                            if (enemyInside.isAlive()) {
+                                aliveEnemy = enemyInside;
+                                break;
+                            }
+                        }
+                        if (aliveEnemy != null) {
+                            int damage = Math.max(1, (int)(throwAmount * 1.5));
+                            aliveEnemy.hp = Math.max(0, aliveEnemy.hp - damage);
+                            showPopupText("-" + damage, Color.ORANGE, enemyImageLabels[enemyParty.indexOf(aliveEnemy)]);
+                            logTextArea.append(throwAmount + "コインを投げつけ、" + aliveEnemy.getName() + " に " + damage + " のダメージ！\n");
+                            if (!aliveEnemy.isAlive()) {
+                                logTextArea.append(aliveEnemy.getName() + " をたおした！\n");
+                                enemyImageLabels[enemyParty.indexOf(aliveEnemy)].setEnabled(false);
+                                int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
+                                gold += getCoin;
+                                logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                player.setExp(player.getExp() + aliveEnemy.getRewardExp());
+                                battleExpPool += aliveEnemy.getRewardExp();
+                                lastAttacker = player;
+                            }
+                        }
+                    }
+
+                // 2. カウンター（勇者・騎士）
+                } else if (sType.equals("カウンター") || sName.contains("カウンター")) {
+                    double mult = (selectedSkill.getMultiplier() > 0) ? selectedSkill.getMultiplier() : 0.8;
+                    player.setCounterMultiplier(mult);
+                    logTextArea.append(player.getName() + " は反撃の構えをとった！\n");
+                    showPopupText("カウンター", Color.CYAN, playerImageLabels[currentPlayerIndex]);
+
+                // 3. 魔法攻撃（単体魔法・全体魔法・精霊の魔法すべて対応）
+                } else if (sType.equals("魔法") || sName.contains("魔法")) {
+                    // DBでALLは0.5、精霊の風魔法も0.5なので、それ以外は単体魔法として扱う
+                    boolean isAllTarget = (selectedSkill.getMultiplier() <= 0.5 && !sName.contains("岩"))
+                                       || (sName.contains("岩") && selectedSkill.getMultiplier() <= 0.5);
+                    double rockBonus = sName.contains("岩") ? 1.3 : 1.0;
+
+                    if (isAllTarget) {
+                        for (Enemy enemyInside : enemyParty) {
+                            if (enemyInside.isAlive()) {
+                                int damage = Math.max(1, (int)(player.getMgc() * selectedSkill.getMultiplier() * rockBonus));
+                                enemyInside.hp = Math.max(0, enemyInside.hp - damage);
+                                showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(enemyInside)]);
+                                logTextArea.append(player.getName() + " の魔法！ " + enemyInside.getName() + " に " + damage + " のダメージ！\n");
+                                if (enemyInside.isAlive()) {
+                                    applyMagicEffect(sName, player, enemyInside);
+                                } else {
+                                    logTextArea.append(enemyInside.getName() + " をたおした！\n");
+                                    enemyImageLabels[enemyParty.indexOf(enemyInside)].setEnabled(false);
+                                    int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
+                                    gold += getCoin;
+                                    logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                    battleExpPool += enemyInside.getRewardExp();
+                                    lastAttacker = player;
+                                }
+                            }
+                        }
+                    } else {
+                        Enemy aliveEnemy = null;
+                        for (Enemy enemyInside : enemyParty) {
+                            if (enemyInside.isAlive()) {
+                                aliveEnemy = enemyInside;
+                                break;
+                            }
+                        }
+                        if (aliveEnemy != null) {
+                            int damage = Math.max(1, (int)(player.getMgc() * selectedSkill.getMultiplier() * rockBonus));
+                            aliveEnemy.hp = Math.max(0, aliveEnemy.hp - damage);
+                            showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(aliveEnemy)]);
+                            logTextArea.append(player.getName() + " の魔法！ " + aliveEnemy.getName() + " に " + damage + " のダメージ！\n");
+                            if (aliveEnemy.isAlive()) {
+                                applyMagicEffect(sName, player, aliveEnemy);
+                            } else {
+                                logTextArea.append(aliveEnemy.getName() + " をたおした！\n");
+                                enemyImageLabels[enemyParty.indexOf(aliveEnemy)].setEnabled(false);
+                                int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
+                                gold += getCoin;
+                                logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                player.setExp(player.getExp() + aliveEnemy.getRewardExp());
+                                battleExpPool += aliveEnemy.getRewardExp();
+                                lastAttacker = player;
+                            }
+                        }
+                    }
+
+                // 4. 単体物理攻撃（斬る・体当たり・精霊の物理技など）
+                } else if (sType.equals("単体攻撃") || sType.equals("斬る") || sType.equals("物理")) {
                     Enemy aliveEnemy = null;
                     for (Enemy enemyInside : enemyParty) {
                         if (enemyInside.isAlive()) {
@@ -750,64 +882,44 @@ public class BattleGame extends JFrame {
                         }
                     }
                     if (aliveEnemy != null) {
-                        int damage = (int) (player.getAtk() * selectedSkill.getMultiplier());
-                        aliveEnemy.hp -= damage;
-                        if (aliveEnemy.hp < 0) {
-                            aliveEnemy.hp = 0; // HPがマイナスにならないようにする
-                        }
+                        int damage = Math.max(1, (int)(player.getAtk() * selectedSkill.getMultiplier()));
+                        aliveEnemy.hp = Math.max(0, aliveEnemy.hp - damage);
                         showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(aliveEnemy)]);
                         logTextArea.append(player.getName() + " の攻撃！ " + aliveEnemy.getName() + " に " + damage + " のダメージ！\n");
                         if (!aliveEnemy.isAlive()) {
                             logTextArea.append(aliveEnemy.getName() + " をたおした！\n");
-                            int index = enemyParty.indexOf(aliveEnemy);
-                            enemyImageLabels[index].setEnabled(false);
-
-                            //コインをあげる処理
+                            enemyImageLabels[enemyParty.indexOf(aliveEnemy)].setEnabled(false);
                             int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
                             gold += getCoin;
                             logTextArea.append(getCoin + "コインを手に入れた！\n");
-
-                            //現在行動中のプレイヤーに経験値をあげる
                             player.setExp(player.getExp() + aliveEnemy.getRewardExp());
-
-                            //レベルアップ判定
                             battleExpPool += aliveEnemy.getRewardExp();
                             lastAttacker = player;
-                            updatePlayerVisuals();
-                            updateDisplay();
                         }
                     }
 
-                } else if (selectedSkill.getType().equals("全体攻撃")) {
-                    //全体攻撃の場合、すべての生きている敵に攻撃する
+                // 5. 全体攻撃
+                } else if (sType.equals("全体攻撃")) {
                     for (Enemy enemyInside : enemyParty) {
                         if (enemyInside.isAlive()) {
-                            int damage = (int) (player.getMgc() * selectedSkill.getMultiplier());
-                            enemyInside.hp -= damage;
-                            if (enemyInside.hp < 0) {
-                                enemyInside.hp = 0;
-                            }
+                            int damage = Math.max(1, (int)(player.getMgc() * selectedSkill.getMultiplier()));
+                            enemyInside.hp = Math.max(0, enemyInside.hp - damage);
                             showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(enemyInside)]);
                             logTextArea.append(player.getName() + " の攻撃！ " + enemyInside.getName() + " に " + damage + " のダメージ！\n");
                             if (!enemyInside.isAlive()) {
                                 logTextArea.append(enemyInside.getName() + " をたおした！\n");
-                                int index = enemyParty.indexOf(enemyInside);
-                                enemyImageLabels[index].setEnabled(false);
-
-                                //コインをあげる処理
+                                enemyImageLabels[enemyParty.indexOf(enemyInside)].setEnabled(false);
                                 int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
                                 gold += getCoin;
                                 logTextArea.append(getCoin + "コインを手に入れた！\n");
-
-                                //経験値をプールにためて、最後に分ける
                                 battleExpPool += enemyInside.getRewardExp();
                                 lastAttacker = player;
-                                updateDisplay();
                             }
                         }
                     }
-                } else if (selectedSkill.getType().equals("単体回復")) {
-                    //味方全員の選択肢を出す
+
+                // 6. 単体回復（HPとMGCの両方を参照）
+                } else if (sType.equals("単体回復") || sName.equals("単回復")) {
                     String[] partyNames = new String[party.size()];
                     for (int i = 0; i < party.size(); i++) {
                         partyNames[i] = party.get(i).getName() + " (HP: " + party.get(i).getHp() + "/" + party.get(i).getMaxHp() + ")";
@@ -824,54 +936,40 @@ public class BattleGame extends JFrame {
                         partyNames[currentPlayerIndex]
                     );
 
-                    if (targetChoice != JOptionPane.CLOSED_OPTION) {
-                        Player targetPlayer = party.get(targetChoice);//選んだ味方を取得する
+                    if (targetChoice == JOptionPane.CLOSED_OPTION) return;
 
-                        if (targetPlayer.isAlive()) {
-                            int healAmount = (int) (player.getMaxHp() * selectedSkill.getMultiplier());
-                            party.get(targetChoice).hp += healAmount;
-                            logTextArea.append(player.getName() + " は " + selectedSkill.getName() + " を使った！\n");
-                            if (party.get(targetChoice).hp > party.get(targetChoice).getMaxHp()) {
-                                party.get(targetChoice).hp = party.get(targetChoice).getMaxHp(); // 最大HPを超えないようにする
-                            }
-                            showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[targetChoice]);
-                            logTextArea.append(player.getName() + " は " + targetPlayer.getName() + " を " + healAmount + " 回復した！\n");
-                        } else {
-                            logTextArea.append(targetPlayer.getName() + " はたおれているため回復できない！\n");
-                        }
-                        
+                    Player targetPlayer = party.get(targetChoice);
+                    if (targetPlayer.isAlive()) {
+                        int healAmount = Math.max(1, (int)((player.getMaxHp() * 0.25 + player.getMgc() * 0.8) * selectedSkill.getMultiplier()));
+                        targetPlayer.hp = Math.min(targetPlayer.getMaxHp(), targetPlayer.hp + healAmount);
+                        showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[targetChoice]);
+                        logTextArea.append(player.getName() + " は " + targetPlayer.getName() + " を " + healAmount + " 回復した！\n");
+                    } else {
+                        logTextArea.append(targetPlayer.getName() + " はたおれているため回復できない！\n");
                     }
-                } else if (selectedSkill.getType().equals("全体回復")) {
-                    //全体回復の場合、すべての生きている味方を回復する
+
+                // 7. 全体回復（HPとMGCの両方を参照）
+                } else if (sType.equals("全体回復") || sName.equals("全回復")) {
                     for (Player member : party) {
                         if (member.isAlive()) {
-                            int healAmount = (int) (player.getMaxHp() * selectedSkill.getMultiplier());
-                            member.hp += healAmount;
-                            if (member.hp > member.getMaxHp()) {
-                                member.hp = member.getMaxHp(); // 最大HPを超えないようにする
-                            }
+                            int healAmount = Math.max(1, (int)((player.getMaxHp() * 0.25 + player.getMgc() * 0.8) * selectedSkill.getMultiplier()));
+                            member.hp = Math.min(member.getMaxHp(), member.hp + healAmount);
                             showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[party.indexOf(member)]);
-                            logTextArea.append( member.getName() + " のHPを " + healAmount + " 回復した！\n");
+                            logTextArea.append(member.getName() + " のHPを " + healAmount + " 回復した！\n");
                         }
                     }
-                } else if (selectedSkill.getType().equals("単体バフ")) {
-                    //スキル名に魔力が入っているか確認する
-                    boolean isMagicBuff = selectedSkill.getName().contains("魔力");
 
-                    //味方全員の選択肢を出す
+                // 8. お祓い（回復術師：デバフ・状態異常解除のみ）
+                } else if (sName.contains("お祓い")) {
                     String[] partyNames = new String[party.size()];
                     for (int i = 0; i < party.size(); i++) {
-                        if (isMagicBuff) {
-                            partyNames[i] = party.get(i).getName() + " (MGC: " + party.get(i).getMgc() + ")";
-                        } else {
-                            partyNames[i] = party.get(i).getName() + " (ATK: " + party.get(i).getAtk() + ")";
-                        }
+                        partyNames[i] = party.get(i).getName();
                     }
 
                     int targetChoice = JOptionPane.showOptionDialog(
                         BattleGame.this,
-                        "誰にバフをかける？",
-                        "バフ対象の選択",
+                        "誰をお祓いする？",
+                        "お祓い対象の選択",
                         JOptionPane.DEFAULT_OPTION,
                         JOptionPane.QUESTION_MESSAGE,
                         null,
@@ -879,19 +977,163 @@ public class BattleGame extends JFrame {
                         partyNames[currentPlayerIndex]
                     );
 
-                    if (targetChoice != JOptionPane.CLOSED_OPTION) {
-                        Player targetPlayer = party.get(targetChoice);
+                    if (targetChoice == JOptionPane.CLOSED_OPTION) return;
 
-                        if (targetPlayer.isAlive()) {
-                            int repeatCount = hasOhnusa(player) ? 2 : 1;
-                            if (repeatCount == 2) {
-                                logTextArea.append("大幣の力で " + selectedSkill.getName() + " が2回発動した！\n");
+                    Player targetPlayer = party.get(targetChoice);
+                    if (targetPlayer.isAlive()) {
+                        boolean cured = targetPlayer.cleanseDebuffs();
+                        showPopupText("お祓い", Color.WHITE, playerImageLabels[targetChoice]);
+                        if (cured) {
+                            logTextArea.append(targetPlayer.getName() + " の悪い状態がすべて祓われた！\n");
+                        } else {
+                            logTextArea.append(targetPlayer.getName() + " を清めた！（悪い状態はなかった）\n");
+                        }
+                    } else {
+                        logTextArea.append(targetPlayer.getName() + " はたおれている！\n");
+                    }
+
+                // 9. 単即行動（祈祷師：選択した味方を次に行動させる）
+                } else if (sName.contains("単即行動")) {
+                    String[] partyNames = new String[party.size()];
+                    for (int i = 0; i < party.size(); i++) {
+                        partyNames[i] = party.get(i).getName() + " (HP: " + party.get(i).getHp() + "/" + party.get(i).getMaxHp() + ")";
+                    }
+
+                    int targetChoice = JOptionPane.showOptionDialog(
+                        BattleGame.this,
+                        "誰をすぐに行動させる？",
+                        "単即行動の対象選択",
+                        JOptionPane.DEFAULT_OPTION,
+                        JOptionPane.QUESTION_MESSAGE,
+                        null,
+                        partyNames,
+                        partyNames[0]
+                    );
+
+                    if (targetChoice == JOptionPane.CLOSED_OPTION) return;
+
+                    Player targetPlayer = party.get(targetChoice);
+                    if (targetPlayer.isAlive() && targetPlayer.getHp() > 0) {
+                        int repeatCount = hasOhnusa(player) ? 2 : 1;
+                        if (repeatCount == 2) {
+                            logTextArea.append("大幣の力で " + sName + " が2回発動！ " + targetPlayer.getName() + " は2回連続で行動できる！\n");
+                        } else {
+                            logTextArea.append(targetPlayer.getName() + " の行動順が早まった！\n");
+                        }
+                        showPopupText("即行動!", Color.YELLOW, playerImageLabels[targetChoice]);
+                        resumeAfterBonusIndex = currentPlayerIndex;
+                        bonusActionPlayerIndex = targetChoice;
+                        bonusActionCount = repeatCount;
+                    } else {
+                        logTextArea.append(targetPlayer.getName() + " はたおれているため行動できない！\n");
+                    }
+
+                // 10. 受下バフ（単受下・全受下）
+                } else if (sName.contains("受下")) {
+                    int repeatCount = hasOhnusa(player) ? 2 : 1;
+                    double cutRate = 0.25; // 1回につき25%ダメージ軽減（3ターン）
+
+                    if (sName.startsWith("全")) {
+                        if (repeatCount == 2) {
+                            logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                        }
+                        for (int i = 0; i < party.size(); i++) {
+                            Player member = party.get(i);
+                            if (member.isAlive()) {
+                                for (int r = 0; r < repeatCount; r++) {
+                                    member.applyDamageCut(cutRate, 3);
+                                }
+                                showPopupText("被ダメ軽減", Color.CYAN, playerImageLabels[i]);
                             }
+                        }
+                        logTextArea.append("味方全体の受けるダメージが軽減された！\n");
+                    } else {
+                        String[] partyNames = new String[party.size()];
+                        for (int i = 0; i < party.size(); i++) {
+                            partyNames[i] = party.get(i).getName();
+                        }
+                        int targetChoice = JOptionPane.showOptionDialog(
+                            BattleGame.this,
+                            "誰の受けるダメージを下げる？",
+                            "ダメージ軽減の対象選択",
+                            JOptionPane.DEFAULT_OPTION,
+                            JOptionPane.QUESTION_MESSAGE,
+                            null,
+                            partyNames,
+                            partyNames[currentPlayerIndex]
+                        );
+                        if (targetChoice == JOptionPane.CLOSED_OPTION) return;
 
-                            // 祈祷師の魔力 × (倍率 - 1.0) を基準にする（倍率が1.0以下の場合は0.3倍を最低保証）
-                            double rate = Math.max(0.3, selectedSkill.getMultiplier() - 1.0);
-                            int baseBuff = (int) (player.getMgc() * rate);
+                        Player targetPlayer = party.get(targetChoice);
+                        if (targetPlayer.isAlive()) {
+                            if (repeatCount == 2) {
+                                logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                            }
+                            for (int r = 0; r < repeatCount; r++) {
+                                targetPlayer.applyDamageCut(cutRate, 3);
+                            }
+                            showPopupText("被ダメ軽減", Color.CYAN, playerImageLabels[targetChoice]);
+                            logTextArea.append(targetPlayer.getName() + " の受けるダメージが軽減された！\n");
+                        }
+                    }
 
+                // 11. 攻撃力・魔力バフ（単攻上・全攻上・単魔上・全魔上）
+                } else if (sType.equals("単体バフ") || sType.equals("補助") || sName.contains("攻上") || sName.contains("魔上")) {
+                    boolean isMagicBuff = sName.contains("魔");
+                    boolean isAllTarget = sName.startsWith("全");
+                    int repeatCount = hasOhnusa(player) ? 2 : 1;
+                    double rate = Math.max(0.3, selectedSkill.getMultiplier() - 1.0);
+                    int baseBuff = (int)(player.getMgc() * rate);
+
+                    if (isAllTarget) {
+                        if (repeatCount == 2) {
+                            logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                        }
+                        for (int i = 0; i < party.size(); i++) {
+                            Player member = party.get(i);
+                            if (member.isAlive()) {
+                                for (int r = 0; r < repeatCount; r++) {
+                                    if (isMagicBuff) {
+                                        if (member.getMgcBuffCount() >= Player.MAX_BUFF_STACK) break;
+                                        int added = member.addMgcBuff(baseBuff);
+                                        showPopupText("mgc＋" + added, Color.BLUE, playerImageLabels[i], r * 25);
+                                    } else {
+                                        if (member.getAtkBuffCount() >= Player.MAX_BUFF_STACK) break;
+                                        int added = member.addAtkBuff(baseBuff);
+                                        showPopupText("atk＋" + added, Color.BLUE, playerImageLabels[i], r * 25);
+                                    }
+                                }
+                            }
+                        }
+                        logTextArea.append("味方全体の" + (isMagicBuff ? "魔力" : "攻撃力") + "が上がった！\n");
+                    } else {
+                        String[] partyNames = new String[party.size()];
+                        for (int i = 0; i < party.size(); i++) {
+                            if (isMagicBuff) {
+                                partyNames[i] = party.get(i).getName() + " (MGC: " + party.get(i).getMgc() + ")";
+                            } else {
+                                partyNames[i] = party.get(i).getName() + " (ATK: " + party.get(i).getAtk() + ")";
+                            }
+                        }
+
+                        int targetChoice = JOptionPane.showOptionDialog(
+                            BattleGame.this,
+                            "誰にバフをかける？",
+                            "バフ対象の選択",
+                            JOptionPane.DEFAULT_OPTION,
+                            JOptionPane.QUESTION_MESSAGE,
+                            null,
+                            partyNames,
+                            partyNames[currentPlayerIndex]
+                        );
+
+                        if (targetChoice == JOptionPane.CLOSED_OPTION) return;
+
+                        Player targetPlayer = party.get(targetChoice);
+                        if (targetPlayer.isAlive()) {
+                            if (repeatCount == 2) {
+                                logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                            }
                             for (int r = 0; r < repeatCount; r++) {
                                 if (isMagicBuff) {
                                     if (targetPlayer.getMgcBuffCount() >= Player.MAX_BUFF_STACK) {
@@ -915,18 +1157,17 @@ public class BattleGame extends JFrame {
                             }
                         } else {
                             logTextArea.append(targetPlayer.getName() + " はたおれているためバフをかけられない！\n");
-                        
                         }
                     }
 
-                } else if (selectedSkill.getType().equals("かばう")) {
-                    //クラスのメンバー変数として用意したcoveringPlayerに現在のプレイヤーをセットする
+                // 12. かばう
+                } else if (sType.equals("かばう")) {
                     coveringPlayer = player;
-                    //かばうを使ったログを表示
                     logTextArea.append(player.getName() + " は仲間をかばった！\n");
                     showPopupText("かばう", Color.BLUE, playerImageLabels[currentPlayerIndex]);
-                } else if (selectedSkill.getType().equals("召喚")){
-                    // 1. 召喚士が覚えている召喚タイプの技を取得する
+
+                // 13. 召喚
+                } else if (sType.equals("召喚")) {
                     List<Skill> summonSkills = new ArrayList<>();
                     for (Skill s : player.getSkills()) {
                         if (s.getType().equals("召喚")) {
@@ -934,19 +1175,14 @@ public class BattleGame extends JFrame {
                         }
                     }
 
-                    // 2. 「誰を召喚する？」ダイアログ（出せる／出せない表示付き）を開く
                     Skill chosenSummon = showSpiritSelectDialog(player, summonSkills);
-
-                    // 3. ×ボタンで閉じた場合はターンを進めずに中断
                     if (chosenSummon == null) return;
 
-                    // 4. HPを消費して精霊に変身する（元のステータス記憶もこの中で実行される）
                     player.hp -= chosenSummon.getHpCost();
                     player.toransformToSpirit(chosenSummon);
                     showPopupText("-" + chosenSummon.getHpCost(), Color.MAGENTA, playerImageLabels[currentPlayerIndex]);
                     logTextArea.append(player.getOriginalName() + " は " + chosenSummon.getName() + " を召喚した！\n");
 
-                    // 5. 精霊の画像処理（ステータスと技は上で変身済みなので画像だけ変える）
                     if (chosenSummon.getImagePath() != null) {
                         java.io.File imgFile = new java.io.File(chosenSummon.getImagePath());
                         if (imgFile.exists()) {
@@ -958,19 +1194,20 @@ public class BattleGame extends JFrame {
                         }
                     }
                 }
-                updateDisplay();
 
-                // 2. エネミーがたおれたかチェック（Check）
+                updateDisplay();
+                updatePlayerVisuals();
+
+                // 2. エネミーがたおれたかチェック
                 java.util.List<Enemy> aliveEnemies = new java.util.ArrayList<>();
-                for (Enemy enemyInside : enemyParty){
-                    if (enemyInside.isAlive()){
+                for (Enemy enemyInside : enemyParty) {
+                    if (enemyInside.isAlive()) {
                         aliveEnemies.add(enemyInside);
                     }
                 }
 
-                //敵が全滅したときの処理
-                if(aliveEnemies.isEmpty()){
-                    //ボスエリアの判定
+                // 敵が全滅したときの処理
+                if (aliveEnemies.isEmpty()) {
                     if (currentField.equals("BOSS")) {
                         if (bossStage == 1) {
                             bossStage = 2;
@@ -981,18 +1218,16 @@ public class BattleGame extends JFrame {
                             updateDisplay();
                             return;
                         } else {
-                            //魔王撃破からクリア画面に
                             logTextArea.append("魔王を倒した！\n");
                             distributeBattleExpAndLevelUp();
                             resetAllPartyBuffs();
-                            GameSaveManager.savePartyData(currentSaveSlot,party);
-                            GameSaveManager.updateGameData(currentSaveSlot,gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                            GameSaveManager.savePartyData(currentSaveSlot, party);
+                            GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
                             bossStage = 1;
                             gameScreen(2);
                             return;
                         }
                     } else {
-                        //森、ダンジョンの判定
                         logTextArea.append("敵の群れを倒した！\n");
                         if (enemyCount < 5) {
                             enemyCount++;
@@ -1004,24 +1239,22 @@ public class BattleGame extends JFrame {
                             logTextArea.append("すべての魔物を倒した\n");
                             distributeBattleExpAndLevelUp();
                             resetAllPartyBuffs();
-                            GameSaveManager.savePartyData(currentSaveSlot,party);
-                            GameSaveManager.updateGameData(currentSaveSlot,gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                            GameSaveManager.savePartyData(currentSaveSlot, party);
+                            GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
                             enemyCount = 1;
                             gameScreen(4);
                             return;
                         }
-                        
-                    } 
+                    }
                 }
-            
-                //３．次のプレイヤーにチェンジ
+
+                // 3. 次のプレイヤーにチェンジ
                 boolean isEnemyTrun = switchNextPlayer();
 
-                //４．敵のターン
-                if (isEnemyTrun){
+                // 4. 敵のターン
+                if (isEnemyTrun) {
                     startEnemyTurn();
                 }
-
             }
         });
 
@@ -1965,137 +2198,222 @@ public class BattleGame extends JFrame {
 
         //敵パーティをループで回す
         for (Enemy enemyInside : enemyParty) {
-            // ↓↓↓ ここから置き換え ↓↓↓
-            if (enemyInside.isAlive()) {
-                // 生きている味方だけをリストに集める
-                java.util.List<Player> aliveMembers = new java.util.ArrayList<>();
-                for (Player member : party) {
-                    if (member.isAlive() && member.getHp() > 0) {
-                        aliveMembers.add(member);
-                    }
+            if (!enemyInside.isAlive()) continue;
+
+            // ★氷魔法の「凍結」判定
+            if (enemyInside.isFrozen()) {
+                enemyInside.setFrozen(false);
+                logTextArea.append(enemyInside.getName() + " は凍っていて動けない！\n");
+                continue;
+            }
+
+            // 生きている味方だけをリストに集める
+            java.util.List<Player> aliveMembers = new java.util.ArrayList<>();
+            for (Player member : party) {
+                if (member.isAlive() && member.getHp() > 0) {
+                    aliveMembers.add(member);
                 }
+            }
 
-                // プレイヤーが全滅していたら攻撃をやめる
-                if (aliveMembers.isEmpty()) {
-                    break;
-                }
+            if (aliveMembers.isEmpty()) break;
 
-                // ★ DBから読み込んだ敵スキルからランダムに1つ選択
-                Skill chosenSkill = null;
-                List<Skill> eSkills = enemyInside.getSkills();
-                if (eSkills != null && !eSkills.isEmpty()) {
-                    int skIdx = (int)(Math.random() * eSkills.size());
-                    chosenSkill = eSkills.get(skIdx);
-                }
+            // ★ DBから読み込んだ敵スキルからランダムに1つ選択
+            Skill chosenSkill = null;
+            List<Skill> eSkills = enemyInside.getSkills();
+            if (eSkills != null && !eSkills.isEmpty()) {
+                int skIdx = (int)(Math.random() * eSkills.size());
+                chosenSkill = eSkills.get(skIdx);
+            }
 
-                String skillName = (chosenSkill != null) ? chosenSkill.getName() : "通常攻撃";
-                String skillType = (chosenSkill != null) ? chosenSkill.getType() : "単体攻撃";
-                double multiplier = (chosenSkill != null) ? chosenSkill.getMultiplier() : 1.0;
+            String skillName = (chosenSkill != null) ? chosenSkill.getName() : "通常攻撃";
+            String skillType = (chosenSkill != null) ? chosenSkill.getType() : "単体攻撃";
+            double multiplier = (chosenSkill != null) ? chosenSkill.getMultiplier() : 1.0;
 
-                //全体攻撃スキルの場合
-                if (skillType.equals("全体攻撃")) {
-                    logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
-                    for (Player member : aliveMembers) {
-                        int pIndex = party.indexOf(member);
+            // 全体攻撃スキルの場合
+            if (skillType.equals("全体攻撃")) {
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
+                for (Player member : aliveMembers) {
+                    int pIndex = party.indexOf(member);
+                    double evasion = getEvasionRate(member) + (tailwindActive ? 0.25 : 0.0);
 
-                        //強い靴の回避判定
-                        if (Math.random() < getEvasionRate(member)) {
-                            logTextArea.append(member.getName() + " は素早く攻撃を回避した！\n");
-                            int offsetY = playerPopupCounts[pIndex] * 25;
-                            showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
-                            playerPopupCounts[pIndex]++;
-                            continue;
-                        }
-
-                        int damage = (int)(enemyInside.getMgc() * multiplier);
-                        if (member.guardFlg == 1) damage /= 2;
-                        if (damage < 1) damage = 1;
-
-                        member.hp -= damage;
-                        if (member.hp < 0) member.hp = 0;
-
-                        logTextArea.append(member.getName() + " に " + damage + " のダメージ！\n");
-                        int offsetY = playerPopupCounts[pIndex] * 25;
-                        showPopupText("-" + damage, Color.RED, playerImageLabels[pIndex], offsetY);
-                        playerPopupCounts[pIndex]++;
-                    }
-
-                //回復スキルの場合
-                } else if (skillType.contains("回復")) {
-                    int healAmount = (int)(enemyInside.getMaxHp() * multiplier);
-                    if (healAmount < 10) healAmount = 10;
-                    enemyInside.hp += healAmount;
-                    if (enemyInside.hp > enemyInside.getMaxHp()) {
-                        enemyInside.hp = enemyInside.getMaxHp();
-                    }
-                    logTextArea.append(enemyInside.getName() + " の " + skillName + "！ HPが " + healAmount + " 回復した！\n");
-                    int eIndex = enemyParty.indexOf(enemyInside);
-                    showPopupText("+" + healAmount, Color.GREEN, enemyImageLabels[eIndex]);
-
-                //単体攻撃（またはその他）の場合
-                } else {
-                    Player targetPlayer = null;
-                    boolean isCovered = false;
-
-                    if (coveringPlayer != null && aliveMembers.contains(coveringPlayer)) {
-                        targetPlayer = coveringPlayer;
-                        isCovered = true;
-                        logTextArea.append(targetPlayer.getName() + "がかばった！\n");
-                    } else {
-                        int randomIndex = (int)(Math.random() * aliveMembers.size());
-                        targetPlayer = aliveMembers.get(randomIndex);
-                    }
-
-                    int pIndex = party.indexOf(targetPlayer);
-
-                    //強い靴の回避判定(かばっていないとき)
-                    if (!isCovered && Math.random() < getEvasionRate(targetPlayer)) {
-                        logTextArea.append(enemyInside.getName() + " の " + skillName + "！ しかし " + targetPlayer.getName() + " は攻撃を回避した！\n");
+                    if (Math.random() < evasion) {
+                        logTextArea.append(member.getName() + " は素早く攻撃を回避した！\n");
                         int offsetY = playerPopupCounts[pIndex] * 25;
                         showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
                         playerPopupCounts[pIndex]++;
-                        updateDisplay();
-                        updatePlayerVisuals();
                         continue;
                     }
 
+                    int damage = (int)(enemyInside.getMgc() * multiplier);
+                    damage = (int)(damage * (1.0 - member.getDamageCutRate())); // ★受下軽減
+                    if (member.guardFlg == 1) damage /= 2;
+                    if (damage < 1) damage = 1;
+
+                    member.hp = Math.max(0, member.hp - damage);
+
+                    logTextArea.append(member.getName() + " に " + damage + " のダメージ！\n");
+                    int offsetY = playerPopupCounts[pIndex] * 25;
+                    showPopupText("-" + damage, Color.RED, playerImageLabels[pIndex], offsetY);
+                    playerPopupCounts[pIndex]++;
+                }
+
+            // 回復スキルの場合
+            } else if (skillType.contains("回復")) {
+                int healAmount = Math.max(10, (int)(enemyInside.getMaxHp() * multiplier));
+                enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + healAmount);
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ HPが " + healAmount + " 回復した！\n");
+                int eIndex = enemyParty.indexOf(enemyInside);
+                showPopupText("+" + healAmount, Color.GREEN, enemyImageLabels[eIndex]);
+
+            // 単体攻撃（またはその他）の場合
+            } else {
+                Player targetPlayer = null;
+                boolean isCovered = false;
+
+                if (coveringPlayer != null && aliveMembers.contains(coveringPlayer)) {
+                    targetPlayer = coveringPlayer;
+                    isCovered = true;
+                    logTextArea.append(targetPlayer.getName() + "がかばった！\n");
+                } else {
+                    int randomIndex = (int)(Math.random() * aliveMembers.size());
+                    targetPlayer = aliveMembers.get(randomIndex);
+                }
+
+                int pIndex = party.indexOf(targetPlayer);
+                double evasion = getEvasionRate(targetPlayer) + (tailwindActive ? 0.25 : 0.0);
+
+                // 回避判定（かばっていないとき）
+                if (!isCovered && Math.random() < evasion) {
+                    logTextArea.append(enemyInside.getName() + " の " + skillName + "！ しかし " + targetPlayer.getName() + " は攻撃を回避した！\n");
+                    int offsetY = playerPopupCounts[pIndex] * 25;
+                    showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
+                    playerPopupCounts[pIndex]++;
+                } else {
                     int damage = (int)(enemyInside.getAtk() * multiplier);
+                    damage = (int)(damage * (1.0 - targetPlayer.getDamageCutRate())); // ★受下軽減
 
                     if (isCovered) {
-                        damage = (int)(damage * 0.25);
-                        if (damage < 1) damage = 1;
-                        targetPlayer.hp -= damage;
-                        if (targetPlayer.hp < 0) targetPlayer.hp = 0;
+                        damage = Math.max(1, (int)(damage * 0.25));
+                        targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
                         logTextArea.append(enemyInside.getName() + " の " + skillName + "！ " + targetPlayer.getName() + "がかばって" + damage + "ダメージを受けた！\n");
                     } else {
-                        if (targetPlayer.guardFlg == 1) {
-                            damage = damage / 2;
-                        }
-                        if (damage < 1) damage = 1;
-                        targetPlayer.hp -= damage;
-                        if (targetPlayer.hp < 0) targetPlayer.hp = 0;
+                        if (targetPlayer.guardFlg == 1) damage /= 2;
+                        damage = Math.max(1, damage);
+                        targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
                         logTextArea.append(enemyInside.getName() + " の " + skillName + "！ " + targetPlayer.getName() + " に " + damage + " のダメージ！\n");
                     }
 
                     int offsetY = playerPopupCounts[pIndex] * 25;
                     showPopupText("-" + damage, Color.RED, playerImageLabels[pIndex], offsetY);
                     playerPopupCounts[pIndex]++;
-                }
 
-                // 一体ごとに画面を更新
-                updateDisplay();
-                updatePlayerVisuals();
+                    // ★カウンター発動判定（勇者・騎士）
+                    if (targetPlayer.isAlive() && targetPlayer.isCountering() && enemyInside.isAlive()) {
+                        int counterDmg = Math.max(1, (int)(targetPlayer.getAtk() * targetPlayer.getCounterMultiplier()));
+                        enemyInside.hp = Math.max(0, enemyInside.hp - counterDmg);
+                        int eIdx = enemyParty.indexOf(enemyInside);
+                        showPopupText("-" + counterDmg, Color.ORANGE, enemyImageLabels[eIdx]);
+                        logTextArea.append(targetPlayer.getName() + " のカウンター！ " + enemyInside.getName() + " に " + counterDmg + " の反撃ダメージ！\n");
+
+                        if (!enemyInside.isAlive()) {
+                            logTextArea.append(enemyInside.getName() + " をたおした！\n");
+                            enemyImageLabels[eIdx].setEnabled(false);
+                            int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
+                            gold += getCoin;
+                            logTextArea.append(getCoin + "コインを手に入れた！\n");
+                            battleExpPool += enemyInside.getRewardExp();
+                            lastAttacker = targetPlayer;
+                        }
+                    }
+                }
             }
-            // ↑↑↑ ここまで置き換え ↑↑↑
+
+            // ★炎魔法の「火傷」スリップダメージ＆デバフターン経過
+            if (enemyInside.isAlive()) {
+                if (enemyInside.getBurnTurns() > 0) {
+                    int burnDmg = enemyInside.getBurnDamage();
+                    enemyInside.hp = Math.max(0, enemyInside.hp - burnDmg);
+                    enemyInside.decrementBurnTurns();
+                    int eIdx = enemyParty.indexOf(enemyInside);
+                    showPopupText("-" + burnDmg, Color.MAGENTA, enemyImageLabels[eIdx]);
+                    logTextArea.append(enemyInside.getName() + " は火傷で " + burnDmg + " のダメージを受けた！\n");
+                    if (!enemyInside.isAlive()) {
+                        logTextArea.append(enemyInside.getName() + " は火傷でたおれた！\n");
+                        enemyImageLabels[eIdx].setEnabled(false);
+                        int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
+                        gold += getCoin;
+                        logTextArea.append(getCoin + "コインを手に入れた！\n");
+                        battleExpPool += enemyInside.getRewardExp();
+                    }
+                }
+                enemyInside.decrementAtkDownTurns();
+                enemyInside.decrementMgcDownTurns();
+            }
+
+            updateDisplay();
+            updatePlayerVisuals();
         }
-        //敵のターン終了時にかばうを終了する
+
+        // 敵ターン終了時の状態リセット・ターン経過
         coveringPlayer = null;
+        tailwindActive = false;
+        for (Player member : party) {
+            member.setCounterMultiplier(0.0);
+            member.decrementDamageCutTurns();
+        }
+
+        // カウンターや火傷で敵が全滅していた場合の勝利チェック
+        boolean anyEnemyAlive = false;
+        for (Enemy e : enemyParty) {
+            if (e.isAlive()) {
+                anyEnemyAlive = true;
+                break;
+            }
+        }
+        if (!anyEnemyAlive) {
+            if (currentField.equals("BOSS")) {
+                if (bossStage == 1) {
+                    bossStage = 2;
+                    logTextArea.append("ドラゴンを倒した！\n魔王が現れた！\n");
+                    spawnEnemy();
+                    enemyIcon();
+                    updateDisplay();
+                    return;
+                } else {
+                    logTextArea.append("魔王を倒した！\n");
+                    distributeBattleExpAndLevelUp();
+                    resetAllPartyBuffs();
+                    GameSaveManager.savePartyData(currentSaveSlot, party);
+                    GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                    bossStage = 1;
+                    gameScreen(2);
+                    return;
+                }
+            } else {
+                logTextArea.append("敵の群れを倒した！\n");
+                if (enemyCount < 5) {
+                    enemyCount++;
+                    spawnEnemy();
+                    enemyIcon();
+                    updateDisplay();
+                    return;
+                } else {
+                    logTextArea.append("すべての魔物を倒した\n");
+                    distributeBattleExpAndLevelUp();
+                    resetAllPartyBuffs();
+                    GameSaveManager.savePartyData(currentSaveSlot, party);
+                    GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                    enemyCount = 1;
+                    gameScreen(4);
+                    return;
+                }
+            }
+        }
 
         // ５. プレイヤーがたおれたかチェック
         if (!player.isAlive()) {
             logTextArea.append(" " + player.getName() + " はたおれた… ゲームオーバー（Game Over）\n");
         
-            //６．パーティーが全滅してないかチェック
             java.util.List<Player> aliveMembers = new java.util.ArrayList<>();
             for (Player member : party) {
                 if (member.isAlive() && member.getHp() > 0) {
@@ -2108,7 +2426,6 @@ public class BattleGame extends JFrame {
                 gameScreen(3);
                 return;
             } else {
-                //全員死んでいないなら、生きているキャラクターと交代
                 switchNextPlayer(); 
                 updatePlayerVisuals();
             }
@@ -3014,6 +3331,10 @@ public class BattleGame extends JFrame {
     //クリックしたマップごとの処理
     public void startFieldBattle(String fieldType) {
         resetAllPartyBuffs();
+        tailwindActive = false;
+        bonusActionPlayerIndex = -1;
+        bonusActionCount = 0;
+        resumeAfterBonusIndex = -1;
         this.currentField = fieldType;
 
         if (fieldType.equals("BOSS")) {
@@ -3363,4 +3684,30 @@ public class BattleGame extends JFrame {
         }
         return (baseCoin + addCoin) * multiplier;
     }
+
+    // 魔法6種（炎・氷・雷・水・風・岩）の追加効果のメソッド
+    private void applyMagicEffect(String skillName, Player caster, Enemy target) {
+        if (skillName.contains("炎")) {
+            int burnDmg = Math.max(5, (int)(caster.getMgc() * 0.35));
+            target.applyBurn(3, burnDmg);
+            logTextArea.append(target.getName() + " は火傷を負った！（3ターン継続ダメージ）\n");
+        } else if (skillName.contains("氷")) {
+            if (Math.random() < 0.35) {
+                target.setFrozen(true);
+                logTextArea.append(target.getName() + " は凍りついた！（1ターン行動不能）\n");
+            }
+        } else if (skillName.contains("雷")) {
+            target.applyAtkDown(3);
+            logTextArea.append(target.getName() + " は攻撃力が下がった！\n");
+        } else if (skillName.contains("水")) {
+            target.applyMgcDown(3);
+            logTextArea.append(target.getName() + " は魔力が下がった！\n");
+        } else if (skillName.contains("風")) {
+            if (!tailwindActive) {
+                tailwindActive = true;
+                logTextArea.append("味方全体の回避率が上がった！\n");
+            }
+        }
+    }
+
 }
