@@ -102,13 +102,16 @@ public class GameSaveManager {
                 int skills = rs.getInt("USEDSKILL");
                 int shields = rs.getInt("USEDSAFEZONE");
                 String sName = rs.getString("SLOTNAME");
-                if (sName == null) sName = "";
 
-                String line = String.format(
-                    "ID:%d | %s (Lv.%d | %dG) | Kills:%d | Potion:%d | Skill:%d | Shield:%d - [%s]",
-                    id, pName, lv, gold, kills, potions, skills, shields, sName
-                );
-                summaryList.add(line);
+               String starMark = sName.contains("★") || sName.toUpperCase().contains("INFINITY") ? "★ " : "   ";
+
+              String line = String.format(
+            "%sID:%d | %s (Lv.%d | %dG) | Kills:%d | Potion:%d | Skill:%d | Shield:%d - [%s]",
+           starMark, id, pName, lv, gold, kills, potions, skills, shields, sName
+                          );
+                summaryList.add(line);  if (sName == null) sName = "";
+
+              
             }
         } catch (SQLException e) {
             e.printStackTrace();
