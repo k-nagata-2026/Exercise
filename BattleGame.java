@@ -156,6 +156,28 @@ public class BattleGame extends JFrame {
     
     // 次のプレイヤーにきりかえるしょり
     private boolean switchNextPlayer() {
+        // ★単即行動の残り回数がある場合は、指定された味方に割り込み行動させる
+        if (bonusActionCount > 0 && bonusActionPlayerIndex >= 0 && bonusActionPlayerIndex < party.size()) {
+            Player bonusPlayer = party.get(bonusActionPlayerIndex);
+            if (bonusPlayer.isAlive() && bonusPlayer.getHp() > 0) {
+                bonusActionCount--;
+                currentPlayerIndex = bonusActionPlayerIndex;
+                player = bonusPlayer;
+                updatePlayerVisuals();
+                logTextArea.append("単即行動で " + player.getName() + " のターン！\n");
+                return false;
+            } else {
+                bonusActionCount = 0;
+            }
+        }
+
+        // ★単即行動が終わったら、祈祷師の位置から通常の順番（次は騎士など）に戻す
+        if (resumeAfterBonusIndex != -1) {
+            currentPlayerIndex = resumeAfterBonusIndex;
+            resumeAfterBonusIndex = -1;
+            bonusActionPlayerIndex = -1;
+        }
+
         //現在のプレイヤーが倒れているか覚えておく
         boolean currentPlayerDefeated = !player.isAlive();
         //1周したかどうかの判定のフラグ
@@ -183,7 +205,7 @@ public class BattleGame extends JFrame {
         }
         return turnedOver;
     }
-
+    
     // キャラクターせんたく（Select）メソッド
     private void choicePlayer() {
         party.clear(); // 選択前にパーティーをクリアする
@@ -206,9 +228,14 @@ public class BattleGame extends JFrame {
 
         JTextArea statusArea = new JTextArea();
         statusArea.setEditable(false);
+        statusArea.setLineWrap(true);
+        statusArea.setWrapStyleWord(true);
         statusArea.setFont(new Font("MS ゴシック", Font.BOLD, 18));
         statusArea.setBackground(new Color(255, 255, 255));
         statusArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        JScrollPane statusScroll = new JScrollPane(statusArea);
+        statusScroll.setBorder(null);
 
         JButton prevButton = new TriangleButton(true);
         JButton nextButton = new TriangleButton(false);
@@ -257,11 +284,13 @@ public class BattleGame extends JFrame {
                     imageLabel.setIcon(null);
                 }
 
+                //ステータスの表示
                 statusArea.setText("名前: " + currentPlayer.getName() + "\n" +
                                    "体力(HP): " + currentPlayer.getHp() + "\n" +
                                    "攻撃力(ATK): " + currentPlayer.getAtk() + "\n" +
-                                   "魔法力(MGC): " + currentPlayer.getMgc() + "\n" +
-                                   "特徴(TRAIT)\n" + getCharacterFeatures(currentPlayer.getName()));
+                                   "魔法力(MGC): " + currentPlayer.getMgc() + "\n\n" +
+                                   "使える技(SKILLS):\n" + formatCharacterSkills(currentPlayer));
+                statusArea.setCaretPosition(0);
             }
         };
 
@@ -368,7 +397,7 @@ public class BattleGame extends JFrame {
         JPanel charInfoPanel = new JPanel(new GridLayout(1,2,10, 0));
         charInfoPanel.setOpaque(false);
         charInfoPanel.add(imageLabel);
-        charInfoPanel.add(statusArea);
+        charInfoPanel.add(statusScroll); 
         centerPanel.add(charInfoPanel, BorderLayout.CENTER);
 
         //右ボタン
@@ -1320,52 +1349,66 @@ public class BattleGame extends JFrame {
                 //技辞典内の解説
                 StringBuilder text = new StringBuilder();
                 text.append("技辞典(SKILL DICTIONARY)\n");
-
                 text.append("ーーーーーーーーーーーーーーーーーーーーー\n\n");
 
-                text.append("【斬る(SLASH)】\n");
+                text.append("【斬る / 物理攻撃(SLASH / ATTACK)】\n");
                 text.append("・敵一体を攻撃する\n");
-                text.append("・攻撃力×1.0ダメージ\n");
-                text.append("・Attcks a single enemy\n");
-                text.append("・Damage: ATK × 1.0\n\n");
+                text.append("・攻撃力(ATK)×倍率ダメージ\n");
+                text.append("・Attacks a single enemy.\n");
+                text.append("・Damage: ATK × Multiplier\n\n");
 
                 text.append("【かばう(COVER)】\n");
-                text.append("・すべての敵の攻撃を受ける\n");
+                text.append("・敵の単体攻撃をすべて代わりに受ける\n");
                 text.append("・被ダメージ×0.25\n");
-                text.append("・Takes all incoming enemy attacks.\n");
+                text.append("・Takes all single-target enemy attacks.\n");
                 text.append("・Damage Taken: × 0.25\n\n");
 
+                text.append("【カウンター(COUNTER)】\n");
+                text.append("・敵の単体攻撃を受けた後に反撃する\n");
+                text.append("・反撃ダメージ：攻撃力(ATK)×0.8\n");
+                text.append("・Counterattacks after taking a single-target hit.\n");
+                text.append("・Counter Damage: ATK × 0.8\n\n");
+
+                text.append("【魔法6種 - 単体 / 全体(MAGIC)】\n");
+                text.append("・魔力(MGC)依存の攻撃（単体：×1.0 / 全体：×0.5）\n");
+                text.append("・炎：3ターン火傷ダメージ / 氷：確率で1ターン凍結\n");
+                text.append("・雷：敵の攻撃力ダウン / 水：敵の魔力ダウン\n");
+                text.append("・風：味方全体の回避率UP / 岩：追加効果なし(威力1.3倍)\n");
+                text.append("・6 elemental spells with unique status effects.\n\n");
+
+                text.append("【お金を投げる(COIN TOSS)】\n");
+                text.append("・指定した所持金を消費して敵一体に 金額×1.5 ダメージ\n");
+                text.append("・Throws coins for 1.5x damage. Over-betting heals enemies!\n\n");
+
                 text.append("【召喚(SUMMON)】\n");
-                text.append("・精霊を召喚する\n");
-                text.append("・HPを割合で消費\n");
-                text.append("・Summons a spirit.\n");
-                text.append("・Cost: Consumes a percentage of max HP\n\n");
+                text.append("・HPを消費して精霊に変身し、精霊専用の技を使う\n");
+                text.append("・戦闘終了時に元の召喚士に戻る\n");
+                text.append("・Consumes HP to transform into a spirit.\n\n");
 
-                text.append("【攻撃力UP(ATK BUFF)】\n");
-                text.append("・味方一人の攻撃力を上げる\n");
-                text.append("・魔力×1.5\n");
-                text.append("・Increases the ATK of one ally.\n");
-                text.append("・Effect: MGC × 1.5\n\n");
+                text.append("【単体回復 / 全体回復(HEAL / MASS HEAL)】\n");
+                text.append("・味方一人、または味方全体のHPを回復する\n");
+                text.append("・回復量：(最大HP×0.25 ＋ 魔力×0.8)×倍率\n");
+                text.append("・Restores HP based on Max HP and MGC.\n\n");
 
-                text.append("【魔力UP(MGC BUFF)】\n");
-                text.append("・味方一人の魔力を上げる\n");
-                text.append("・魔力×1.5\n");
-                text.append("・Increases the MGC of one ally.\n");
-                text.append("・Effect: MGC × 1.5\n\n");
+                text.append("【お祓い(PURIFY)】\n");
+                text.append("・味方一人にかかっているデバフ・状態異常を解除する\n");
+                text.append("・Removes debuffs and status ailments from one ally.\n\n");
 
-                text.append("【単体回復(HEAL)】\n");
-                text.append("・味方一人のHPを回復する\n");
-                text.append("・魔力×1.0\n");
-                text.append("・Restores HP to one ally.\n");
-                text.append("・Heal Amount: MGC × 1.0\n\n");
+                text.append("【単攻上 / 全攻上(ATK BUFF)】\n");
+                text.append("・味方一人、または味方全体の攻撃力(ATK)を上げる（上限10回）\n");
+                text.append("・Increases ATK of one ally or all allies (Max 10 stacks).\n\n");
 
-                text.append("【全体回復(MASS HEAL)】\n");
-                text.append("・すべての味方のHPを回復する\n");
-                text.append("・魔力×0.5\n");
-                text.append("・Restores HP to all allies.\n");
-                text.append("・Heal Amount: MGC × 0.5\n\n");
+                text.append("【単魔上 / 全魔上(MGC BUFF)】\n");
+                text.append("・味方一人、または味方全体の魔力(MGC)を上げる（上限10回）\n");
+                text.append("・Increases MGC of one ally or all allies (Max 10 stacks).\n\n");
 
-                text.append("ーーーーーーーーーーーーーーーーーーーーー\n");
+                text.append("【単受下 / 全受下(DEFENSE BUFF)】\n");
+                text.append("・3ターンの間、受けるダメージを25%軽減する\n");
+                text.append("・Reduces incoming damage by 25% for 3 turns.\n\n");
+
+                text.append("【単即行動(QUICK ACT)】\n");
+                text.append("・選択した味方一人をすぐに行動させる\n");
+                text.append("・Allows one selected ally to act immediately.\n\n");
 
                 JTextArea dictionaryArea = new JTextArea(text.toString());
                 dictionaryArea.setEditable(false);
@@ -1375,23 +1418,27 @@ public class BattleGame extends JFrame {
                 //スクロールを作成
                 JScrollPane dictionaryScroll = new JScrollPane(dictionaryArea);
                 dictionaryScroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-                dictionaryScroll.setPreferredSize(new Dimension(450, 300));
+                dictionaryScroll.setPreferredSize(new Dimension(500, 350));
 
                 JOptionPane.showMessageDialog(BattleGame.this, dictionaryScroll, "技辞典", JOptionPane.INFORMATION_MESSAGE);
             }
         });
- 
+
         // ★ インスタンスをしょきか（Initialize）
         gameScreen(1);
 
         return panel;
     }
 
-    // パーティ全員の戦闘中バフをリセットするメソッド
+    //全員のバフをリセットするメソッド
     private void resetAllPartyBuffs() {
-        if (party != null) {
-            for (Player member : party) {
-                member.resetBattleBuffs();
+        for (int i = 0; i < party.size(); i++) {
+            Player member = party.get(i);
+            member.resetBattleBuffs();
+            // 精霊の姿になっていた場合に元の立ち絵アイコン（Character.icon）に戻す
+            if (member.getIcon() != null && playerImageLabels != null && i < playerImageLabels.length && playerImageLabels[i] != null) {
+                Image img = member.getIcon().getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
+                playerImageLabels[i].setIcon(new ImageIcon(img));
             }
         }
     }
@@ -1735,7 +1782,7 @@ public class BattleGame extends JFrame {
         saveSelectContainer.repaint();
     }
 
-    // 新規セーブデータを作成してゲームを始めるメソッド（最大10個制限付き）
+    // ★★新規セーブデータを作成してゲームを始めるメソッド（最大10個制限付き）所持金デバッグはここ
     private void createAndStartNewGame() {
         int initialGold = 0; // 初期所持金
         List<SaveSlotInfo> slots = GameSaveManager.loadGameData();
@@ -2832,9 +2879,14 @@ public class BattleGame extends JFrame {
         //ステータス表示エリア
         JTextArea infoArea = new JTextArea();
         infoArea.setEditable(false);
+        infoArea.setLineWrap(true);
+        infoArea.setWrapStyleWord(true);
         infoArea.setFont(new Font("MS ゴシック", Font.PLAIN, 18));
         infoArea.setBackground(Color.WHITE);
         infoArea.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        JScrollPane infoScroll = new JScrollPane(infoArea);
+        infoScroll.setBorder(null);
 
         //右側の白い枠の下部に置く装備枠パネル
         JPanel equipPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 10));
@@ -2856,7 +2908,7 @@ public class BattleGame extends JFrame {
         // 右側の白い枠全体（上にステータス、下に装備枠2つ）
         JPanel rightWhitePanel = new JPanel(new BorderLayout());
         rightWhitePanel.setBackground(Color.WHITE);
-        rightWhitePanel.add(infoArea, BorderLayout.CENTER);
+        rightWhitePanel.add(infoScroll, BorderLayout.CENTER);
         rightWhitePanel.add(equipPanel, BorderLayout.SOUTH);
 
         //情報を更新するメソッド
@@ -2877,11 +2929,13 @@ public class BattleGame extends JFrame {
             // ステータス更新
             StringBuilder infoText = new StringBuilder();
             infoText.append("名前(Name): ").append(currentMember.getName()).append("\n");
+            infoText.append("レベル(LV): ").append(currentMember.level()).append("\n");
             infoText.append("HP: ").append(currentMember.getHp()).append("/").append(currentMember.getMaxHp()).append("\n");
             infoText.append("攻撃力(ATK): ").append(currentMember.getAtk()).append("\n");
-            infoText.append("魔力(MGC): ").append(currentMember.getMgc()).append("\n");
-            infoText.append("特徴(TRAITS): ").append(getCharacterFeatures(currentMember.getName()));
+            infoText.append("魔力(MGC): ").append(currentMember.getMgc()).append("\n\n");
+            infoText.append("使える技(SKILLS):\n").append(formatCharacterSkills(currentMember));
             infoArea.setText(infoText.toString());
+            infoArea.setCaretPosition(0);
 
             //装備枠1・装備枠2のアイコン更新
             EquipmentItem[] eqs = { currentMember.getEquip1(), currentMember.getEquip2() };
@@ -3114,6 +3168,20 @@ public class BattleGame extends JFrame {
 
     //ショップ画面のメソッド
     private void openShopScreen() {
+        // ★街（ショップ）に来たので味方全員のHPを全回復する
+        if (party != null) {
+            boolean healed = false;
+            for (Player member : party) {
+                if (member != null && member.getHp() < member.getMaxHp()) {
+                    member.hp = member.getMaxHp();
+                    healed = true;
+                }
+            }
+            if (healed && logTextArea != null) {
+                logTextArea.append("街で休息し、パーティ全員のHPが全回復した！\n");
+            }
+        }
+        
         //１．ショップパネルの作成
         JPanel shopPanel = new JPanel(null) {
             @Override
@@ -3265,11 +3333,41 @@ public class BattleGame extends JFrame {
         } else if (item instanceof EscapeItem) {
             effectText = "戦闘から逃げる";
         } else if (item instanceof EquipmentItem) {
-            effectText = "効果を発動する";
+            EquipmentItem eq = (EquipmentItem) item;
+            java.util.List<String> effects = new java.util.ArrayList<>();
+
+            // ステータス上昇の表示
+            if (eq.getBonusAtk() > 0) effects.add("攻撃力(ATK) +" + eq.getBonusAtk());
+            if (eq.getBonusMgc() > 0) effects.add("魔力(MGC) +" + eq.getBonusMgc());
+            if (eq.getBonusHp() > 0) effects.add("最大HP +" + eq.getBonusHp());
+
+            // 特殊能力の表示
+            if (eq.isOhnusa()) {
+                effects.add("バフ・単即行動が2回連続で発動する");
+            }
+            if (eq.isStrongBoots()) {
+                effects.add("回避率が20%アップする（重複可）");
+            }
+            if (eq.isApron()) {
+                effects.add("戦闘後の獲得コインが2倍になる");
+            }
+            if (eq.isGreedPouch()) {
+                effects.add("戦闘後の獲得コインが+5される");
+            }
+            if (eq.isWisdomPouch()) {
+                effects.add("アイテム所持枠が5枠増える");
+            }
+
+            if (effects.isEmpty()) {
+                effectText = "ステータスが上昇する装備";
+            } else {
+                effectText = String.join("<br>", effects);
+            }
         }
         JLabel descriptionLabel = new JLabel("<html>" + effectText + "</html>");
         descriptionLabel.setFont(new Font("MS ゴシック", Font.PLAIN, 14));
-        descriptionLabel.setBounds(140, 90, 220, 100);
+        descriptionLabel.setVerticalAlignment(JLabel.TOP);
+        descriptionLabel.setBounds(140, 90, 230, 100);
         dialog.add(descriptionLabel);
         
         //6.赤色の買うボタン
@@ -3331,6 +3429,7 @@ public class BattleGame extends JFrame {
     //クリックしたマップごとの処理
     public void startFieldBattle(String fieldType) {
         resetAllPartyBuffs();
+        updatePlayerVisuals();
         tailwindActive = false;
         bonusActionPlayerIndex = -1;
         bonusActionCount = 0;
@@ -3605,13 +3704,12 @@ public class BattleGame extends JFrame {
         updateDisplay();
 
         //ターンの処理
-        int OldPlayerIndex = currentPlayerIndex;
-        switchNextPlayer();
+        boolean isEnemyTurn = switchNextPlayer();
 
-        if (!enemyParty.isEmpty() && currentPlayerIndex <= OldPlayerIndex) {
-            // プレイヤーが交代しなかった場合、敵のターンを開始
+        if (!enemyParty.isEmpty() && isEnemyTurn) {
             startEnemyTurn();
         }
+
     }
 
     //goldのsetterメソッド
@@ -3708,6 +3806,22 @@ public class BattleGame extends JFrame {
                 logTextArea.append("味方全体の回避率が上がった！\n");
             }
         }
+    }
+
+    // キャラクターが現在使える技一覧を文字列にまとめるメソッド
+    private String formatCharacterSkills(Player p) {
+        if (p == null || p.getSkills() == null || p.getSkills().isEmpty()) {
+            return "なし";
+        }
+        java.util.List<String> skillNames = new java.util.ArrayList<>();
+        for (Skill s : p.getSkills()) {
+            if (s.getType() != null && s.getType().equals("召喚")) {
+                skillNames.add("召喚：" + s.getName() + "(HP-" + s.getHpCost() + ")");
+            } else {
+                skillNames.add(s.getName());
+            }
+        }
+        return String.join(" / ", skillNames);
     }
 
 }
