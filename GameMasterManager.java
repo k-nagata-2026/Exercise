@@ -285,7 +285,7 @@ public class GameMasterManager {
             case 2: return new EscapeItem(2, "Smokebomb", itPrice, "離脱", 50, "ninja_dougu_kemuridama.png");
             case 3: return new HealItem(3, "Panacea", itPrice, "デバフ回復", 0, "medical_medicine.png");
             case 4: return new EscapeItem(4, "CamouflageCloth", itPrice, "隠れる", 250, "ninja_kakuremi.png");
-            case 5: return new ReviveItem(5, "PhoenixFeather", itPrice, "蘇生", 999, "hane.png");
+            case 5: return new ReviveItem(5, "PhoenixFeather", itPrice, "蘇生", 999, "feather_red.png");
             default: return new HealItem(itNo, itName, itPrice, "回復", 15, "kanpou.png");
         }
     }

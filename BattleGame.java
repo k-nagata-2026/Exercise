@@ -3415,7 +3415,9 @@ public class BattleGame extends JFrame {
 
         //5.アイテムの効果の説明
         String effectText = "";
-        if (item instanceof HealItem) {
+        if (item.getName().contains("Panacea") || "デバフ回復".equals(item.getType())) {
+            effectText = "味方の悪い状態（デバフ）をすべて解除する";
+        } else if (item instanceof HealItem) {
             effectText = "HPを" + ((HealItem) item).getValue() + "回復する";
         } else if (item instanceof EscapeItem) {
             effectText = "戦闘から逃げる";
@@ -3710,7 +3712,9 @@ public class BattleGame extends JFrame {
         dialog.add(itemNameLabel);
 
         String effectText = "";
-        if (item instanceof HealItem) {
+        if (item.getName().contains("Panacea") || "デバフ回復".equals(item.getType())) {
+            effectText = "味方の悪い状態（デバフ）をすべて解除する";
+        }else if (item instanceof HealItem) {
             effectText = "HPを" + ((HealItem) item).getValue() + "回復する";
         }else if (item instanceof ReviveItem) {
             effectText = "倒れた味方を一人復活させる";
