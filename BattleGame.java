@@ -517,37 +517,29 @@ public class BattleGame extends JFrame {
             }
         }
 
-        int numberOfEnemies = 1;//出現する敵の数
+        int numberOfEnemies = 1; // 出現する敵の数
 
-        //深い森の処理
+        // 深い森の処理（スライム:1, ゴブリン:2, オーク:3）
         if (currentField.equals("FOREST")) {
             if (backgroundLabel != null) {
                 backgroundLabel.setIcon(new ImageIcon("ターン制コマンドバトルの森.jpg"));
             }
             numberOfEnemies = (int)(Math.random() * 5) + 1;
-            logTextArea.append("スライムが" + numberOfEnemies + "体あらわれた！\n");
+            int[] forestEnnos = {1, 2, 3}; // スライム、ゴブリン、オーク
+            spawnRandomEnemies(forestEnnos, numberOfEnemies);
+            logTextArea.append("魔物の群れが" + numberOfEnemies + "体あらわれた！\n");
 
-            for (int i = 0; i < numberOfEnemies; i++){
-                String suffix = String.valueOf((char)('A' + i));
-                Enemy e = GameMasterManager.createEnemyFromDB(1, suffix); // ENNO=1 (SLIME)
-                if (e != null) enemyParty.add(e);
-            }
-
-            //ダンジョンの処理 
+        // ダンジョンの処理（スライム:1, ゾンビ:4, ゴーレム:5）
         } else if (currentField.equals("DUNGEON")) {
             if (backgroundLabel != null) {
                 backgroundLabel.setIcon(new ImageIcon("ターン制コマンドバトルのダンジョン.jpg"));
             }
             numberOfEnemies = (int)(Math.random() * 5) + 1;
-            logTextArea.append("ゴブリンが" + numberOfEnemies + "体あらわれた！\n");
+            int[] dungeonEnnos = {1, 4, 5}; // スライム、ゾンビ、ゴーレム
+            spawnRandomEnemies(dungeonEnnos, numberOfEnemies);
+            logTextArea.append("魔物の群れが" + numberOfEnemies + "体あらわれた！\n");
 
-            for (int i = 0; i < numberOfEnemies; i++){
-                String suffix = String.valueOf((char)('A' + i));
-                Enemy e = GameMasterManager.createEnemyFromDB(2, suffix); // ENNO=2 (GOBLIN)
-                if (e != null) enemyParty.add(e);
-            }
-
-            //ボスエリアの処理
+        // ボスエリアの処理
         } else if (currentField.equals("BOSS")) {
             if (backgroundLabel != null) {
                 backgroundLabel.setIcon(new ImageIcon("ターン制コマンドバトルのボス.jpg"));
@@ -562,9 +554,16 @@ public class BattleGame extends JFrame {
                 Enemy e = GameMasterManager.createEnemyFromDB(7, ""); // ENNO=7 (DEMON)
                 if (e != null) enemyParty.add(e);
             }
+        } else if (currentField.equals("PHOENIX")) {
+            if (backgroundLabel != null) {
+                backgroundLabel.setIcon(new ImageIcon("ターン制コマンドバトルの不死鳥.jpg"));
+            }
+            logTextArea.append("伝説の不死鳥 フェニックス があらわれた！\n");
+            Enemy e = GameMasterManager.createEnemyFromDB(8, ""); // ENNO=8 (PHOENIX)
+            if (e != null) enemyParty.add(e);
         }
 
-        //これがないと画像が出てこない
+        // これがないと画像が出てこない
         for (int i = 0; i < enemyParty.size(); i++) {
             enemyImageLabels[i].setIcon(enemyParty.get(i).getIcon());
             enemyImageLabels[i].setEnabled(true);
@@ -577,10 +576,39 @@ public class BattleGame extends JFrame {
 
         logTextArea.append("--------------------------------------------\n");
         updateDisplay();
-        
     }
 
-    // ★ せいぞんはんてい（Alive Check）メソッド（HPが0よりおおきければ true）
+    //候補のENNO配列から指定数だけランダムに敵を生成するヘルパーメソッド
+    private void spawnRandomEnemies(int[] candidateEnnos, int count) {
+        int[] chosenEnnos = new int[count];
+        java.util.Map<Integer, Integer> totalCounts = new java.util.HashMap<>();
+
+        // 1. 先にどの敵が何体出るかを抽選
+        for (int i = 0; i < count; i++) {
+            int picked = candidateEnnos[(int)(Math.random() * candidateEnnos.length)];
+            chosenEnnos[i] = picked;
+            totalCounts.put(picked, totalCounts.getOrDefault(picked, 0) + 1);
+        }
+
+        // 2. 同じ種類の敵が2体以上いる場合のみ A, B, C... のサフィックスを付けて生成
+        java.util.Map<Integer, Integer> currentCounts = new java.util.HashMap<>();
+        for (int i = 0; i < count; i++) {
+            int enno = chosenEnnos[i];
+            int total = totalCounts.get(enno);
+            String suffix = "";
+            if (total > 1) {
+                int idx = currentCounts.getOrDefault(enno, 0);
+                suffix = String.valueOf((char)('A' + idx));
+                currentCounts.put(enno, idx + 1);
+            }
+            Enemy e = GameMasterManager.createEnemyFromDB(enno, suffix);
+            if (e != null) {
+                enemyParty.add(e);
+            }
+        }
+    }
+    
+    //せいぞんはんてい（Alive Check）メソッド（HPが0よりおおきければ true）
     public boolean isAlive() {
         return player.hp > 0;
     }
@@ -626,14 +654,17 @@ public class BattleGame extends JFrame {
     public void enemyIcon(){
         //for文で横にずらしながら敵の画像をセットする
         for (int i = 0; i < 5; i++ ){
-            if (enemyCount == 3){
-                enemyImageLabels[i].setBounds(600 + (i * 110), 50, 550, 500);
-                if (i == 0){
-                    break;
-                }
-            }else{
-                enemyImageLabels[i].setBounds(600 + (i * 110), 100, 100, 400);
+            if ("BOSS".equals(currentField) || "PHOENIX".equals(currentField)) {
+                // ボス戦（ドラゴン・魔王）とフェニックス戦は横幅550・高さ450で全身しっかり表示
+                enemyImageLabels[i].setBounds(600, 40, 550, 450);
+                if (i == 0) break;
+                
+            } else {
+                // 雑魚敵（スライム・ゴブリンなど）は見切れないように横幅120・間隔125で配置
+                enemyImageLabels[i].setBounds(580 + (i * 125), 120, 120, 350);
             }
+        }
+        if (backgroundLabel != null) {
             backgroundLabel.revalidate();
             backgroundLabel.repaint();
         }
@@ -667,7 +698,7 @@ public class BattleGame extends JFrame {
         }
     }
 
-    //バトル画面の設定(敵を倒したときの処理もここ)
+    //★★バトル画面の設定(敵を倒したときの処理もここ)
     private JPanel createBattlePanel() {
         JPanel panel = new JPanel(new BorderLayout());
 
@@ -1237,7 +1268,25 @@ public class BattleGame extends JFrame {
 
                 // 敵が全滅したときの処理
                 if (aliveEnemies.isEmpty()) {
-                    if (currentField.equals("BOSS")) {
+                    if (currentField.equals("PHOENIX")) {
+                        logTextArea.append("伝説のフェニックスを討伐した！\n");
+
+                        Item feather = new ReviveItem(5, "フェニックスの羽", 0, "蘇生", 50, "feather_red.png");
+                        if (addItemToBox(feather)) {
+                            logTextArea.append("【ドロップ】フェニックスの羽 を手に入れた！\n");
+                            JOptionPane.showMessageDialog(BattleGame.this, "フェニックスが「フェニックスの羽」をドロップした！");
+                        } else {
+                            logTextArea.append("フェニックスの羽 をドロップしたが、アイテムボックスがいっぱいで持てなかった！\n");
+                        }
+
+                        distributeBattleExpAndLevelUp();
+                        resetAllPartyBuffs();
+                        GameSaveManager.savePartyData(currentSaveSlot, party);
+                        GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                        enemyCount = 1;
+                        gameScreen(4); // マップへ戻る
+                        return;
+                    } else if (currentField.equals("BOSS")) {
                         if (bossStage == 1) {
                             bossStage = 2;
                             logTextArea.append("ドラゴンを倒した！\n");
@@ -1315,33 +1364,17 @@ public class BattleGame extends JFrame {
 
         //アイテムボタンの追加
         itemButton.addActionListener(new ActionListener() {
-           @Override
+            @Override
             public void actionPerformed(ActionEvent e) {
-                //敵がいるかの確認の処理
-                if (enemyParty ==null || enemyParty.isEmpty()) {
+                if (enemyParty == null || enemyParty.isEmpty()) {
                     logTextArea.append("敵がいないためアイテムは使えません！\n");
                     return;
                 }
-
-                //ガードフラグをリセット
                 player.guardFlg = 0;
-
-                //アイテムを使う処理
-                showItemBox(true);
-
-                updateDisplay();
-
-                //次のターンのキャラクターにチェンジ
-                boolean isEnemyTurn = switchNextPlayer();
-
-                //敵のターン
-                if (isEnemyTurn) {
-                    startEnemyTurn();
-                }
+                showItemBox(true); // 実際に使った時だけ useItemDuringBattle 内でターンが進む
             }
-            
         });
-
+        
         //技辞典ボタンの追加
         dictionaryButton.addActionListener(new ActionListener() {
             @Override
@@ -1430,7 +1463,7 @@ public class BattleGame extends JFrame {
         return panel;
     }
 
-    //全員のバフをリセットするメソッド
+    //★全員のバフをリセットするメソッド
     private void resetAllPartyBuffs() {
         for (int i = 0; i < party.size(); i++) {
             Player member = party.get(i);
@@ -2113,7 +2146,7 @@ public class BattleGame extends JFrame {
         JButton replayButton = new JButton("もう一回世界を救う？(PLAY AGAIN)");
         JButton endButton = new JButton("終わる(FINISH)");
 
-        //まだ冒険を続けるボタンを押したら、タイトル画面に戻る
+        //まだ冒険を続けるボタンを押したら、マップ画面に戻る
         continueButton.addActionListener(e -> {     
             //味方全員のHPを全回復する(alive状態に戻す)
             for (Player member : party) {
@@ -2125,10 +2158,15 @@ public class BattleGame extends JFrame {
 
             //敵のスポーンをやり直す
             enemyCount = 1; //敵のカウントをリセット
+            bossStage = 1; //ボスステージをリセット
+
+            //セーブする
+            saveGame();
             spawnEnemy();
             enemyIcon();
             //タイトル画面に戻る
-            cardLayout.show(mainPanel, "TITLE");
+            cardLayout.show(mainPanel, "MAP");
+            updateDisplay();
         });
 
         //もう一回世界を救うボタンを押したら、タイトル画面に戻る
@@ -2401,6 +2439,18 @@ public class BattleGame extends JFrame {
             updatePlayerVisuals();
         }
 
+        //フェニックスの常時回復：パッシブ特性
+        // ★フェニックスのパッシブ特性「再生」（生きている間、毎ターン終了時に2000回復）
+        for (Enemy e : enemyParty) {
+            if (e.isAlive() && e.getName().contains("フェニックス")) {
+                int heal = 2000;
+                e.hp = Math.min(e.getMaxHp(), e.hp + heal);
+                int eIdx = enemyParty.indexOf(e);
+                showPopupText("+" + heal, Color.GREEN, enemyImageLabels[eIdx]);
+                logTextArea.append(e.getName() + " は炎の力で HP が " + heal + " 再生した！\n");
+            }
+        }
+
         // 敵ターン終了時の状態リセット・ターン経過
         coveringPlayer = null;
         tailwindActive = false;
@@ -2499,144 +2549,168 @@ public class BattleGame extends JFrame {
         private JButton partyButton;
         private JButton saveButton;
 
+        // ★フェニックス（動く赤いマス）用の変数
+        private boolean phoenixSpawned = false;
+        private int phoenixX = 0;
+        private int phoenixY = 0;
+        private int phoenixDir = 1; // 1:右移動, -1:左移動
+        private javax.swing.Timer phoenixTimer;
+
         public MapPanel(BattleGame game) {
             setBackground(new Color(34, 139, 34)); // 背景色を緑に設定
-            setLayout(null); // レイアウトをnullに設定して自由配置にする
+            setLayout(null);
 
-            //1.アイテムボタンの作成(カバンのアイコン)
+            // 1.アイテムボタン
             itemButton = new JButton();
             ImageIcon origItemIcon = new ImageIcon("持ち物アイコン.png");
             Image scaledItemIcon = origItemIcon.getImage().getScaledInstance(60, 60, Image.SCALE_SMOOTH);
             itemButton.setIcon(new ImageIcon(scaledItemIcon));
             add(itemButton);
+            itemButton.setContentAreaFilled(false);
+            itemButton.setBorderPainted(false);
+            itemButton.setFocusPainted(false);
+            itemButton.addActionListener(e -> game.showItemBox());
 
-            //ボタンの背景や枠を透明にする
-            itemButton.setContentAreaFilled(false);// 背景を透明にする
-            itemButton.setBorderPainted(false);// 枠を透明にする
-            itemButton.setFocusPainted(false);// フォーカスの点線を消す
-            itemButton.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    //アイテムボックスを開く処理
-                    game.showItemBox();
-                }
-            });
-
-            //2.パーティー情報ボタンの作成
+            // 2.パーティー情報ボタン
             partyButton = new JButton();
             ImageIcon origPartyIcon = new ImageIcon("チームアイコン.png");
             Image scaledPartyIcon = origPartyIcon.getImage().getScaledInstance(60, 60, Image.SCALE_SMOOTH);
             partyButton.setIcon(new ImageIcon(scaledPartyIcon));
             add(partyButton);
-
-            //ボタンの背景や枠を透明にする
             partyButton.setContentAreaFilled(false);
             partyButton.setBorderPainted(false);
             partyButton.setFocusPainted(false);
-            partyButton.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    //パーティー情報を表示する処理
-                    game.showMapPartyInfo();
-                }
-            });
+            partyButton.addActionListener(e -> game.showMapPartyInfo());
 
-            //セーブボタンを追加する
+            // 3.セーブボタン
             saveButton = new JButton();
             ImageIcon origSaveIcon = new ImageIcon("セーブボタン.png");
             Image scaledSaveIcon = origSaveIcon.getImage().getScaledInstance(60, 60, Image.SCALE_SMOOTH);
             saveButton.setIcon(new ImageIcon(scaledSaveIcon));
             add(saveButton);
-
-            //ボタンの背景や枠を透明にする
             saveButton.setContentAreaFilled(false);
             saveButton.setBorderPainted(false);
             saveButton.setFocusPainted(false);
-            saveButton.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent e) {
-                    //セーブ処理を行う
-                    game.saveGame();
+            saveButton.addActionListener(e -> game.saveGame());
+
+            // ★フェニックスを左右に動かすタイマー（50ミリ秒(0.05秒)ごとに4px移動）
+            phoenixTimer = new javax.swing.Timer(50, e -> {
+                if (phoenixSpawned && isShowing()) {
+                    int w = getWidth();
+                    int h = getHeight();
+                    if (w > 0 && h > 0) {
+                        phoenixY = h / 2 - 18; // 横道の中央高さ
+                        phoenixX += phoenixDir * 4;
+                        // 森とダンジョンの間の道を往復する
+                        int minX = w / 10 + 60;
+                        int maxX = w * 9 / 10 - 95;
+                        if (phoenixX <= minX) {
+                            phoenixX = minX;
+                            phoenixDir = 1;
+                        } else if (phoenixX >= maxX) {
+                            phoenixX = maxX;
+                            phoenixDir = -1;
+                        }
+                        repaint();
+                    }
                 }
             });
+            phoenixTimer.start();
 
-            //マップでクリックできるようにする
+            // 初回抽選
+            rollPhoenixSpawn();
+
+            // マップでクリックできるようにする
             addMouseListener(new MouseAdapter() {
                 @Override
                 public void mouseClicked(MouseEvent e) {
-                    //クリックしたら移動する
                     int x = e.getX();
                     int y = e.getY();
                     int w = getWidth();
                     int h = getHeight();
 
+                    //先に動いている赤いマス（フェニックス）のクリック判定を行う
+                    if (phoenixSpawned && x >= phoenixX - 5 && x <= phoenixX + 40 && y >= phoenixY - 5 && y <= phoenixY + 40) {
+                        phoenixSpawned = false; // 戦ったら消す
+                        repaint();
+                        game.startFieldBattle("PHOENIX");
+                        return;
+                    }
+
                     if (x >= w / 2 - 50 && x <= w / 2 + 50 && y >= h * 9/10 - 50 && y <= h * 9/10) {
-                        //街エリアをクリックした場合
+                        // 街エリア
                         game.openShopScreen();
+                        rollPhoenixSpawn(); // マップに戻った時用に再抽選
                     } else if (x >= w / 10 && x <= w / 10 + 50 && y >= h / 2 - 60 && y <= h / 2 + 60) {
-                        //深い森エリアをクリックした場合
+                        // 深い森エリア
                         game.startFieldBattle("FOREST");
+                        rollPhoenixSpawn();
                     } else if (x >= w * 9/10 - 50 && x <= w * 9/10 && y >= h / 2 - 60 && y <= h / 2 + 60) {
-                        //ダンジョンエリアをクリックした場合
+                        // ダンジョンエリア
                         game.startFieldBattle("DUNGEON");
+                        rollPhoenixSpawn();
                     } else if (x >= w / 2 - 50 && x <= w / 2 + 50 && y >= h / 10 && y <= h / 10 + 50) {
-                        //ボスエリアをクリックした場合
+                        // ボスエリア
                         game.startFieldBattle("BOSS");
+                        rollPhoenixSpawn();
                     }
                 }   
             });
         }
 
-        //画面の大きさに応じてボタンの位置を調整する処理
+        //10%の確率でフェニックス出現を抽選するメソッド
+        public void rollPhoenixSpawn() {
+            if (Math.random() < 0.10) { 
+                phoenixSpawned = true;
+                int w = getWidth() > 0 ? getWidth() : 1280;
+                phoenixX = w / 2 - 18;
+            } else {
+                phoenixSpawned = false;
+            }
+            repaint();
+        }
+
+        // マップ画面のレイアウトを調整するメソッド
         @Override
         public void doLayout() {
             super.doLayout();
             int h = getHeight();
-
-            //底から80ピクセル上に配置するように調整
-            if (itemButton != null) {
-                itemButton.setBounds(40, h - 80, 60, 60);
-            }
-            if (partyButton != null) {
-                partyButton.setBounds(120, h - 80, 60, 60);
-            }
-            if (saveButton != null) {
-                saveButton.setBounds(200, h - 80, 60, 60);
-            }
+            if (itemButton != null) itemButton.setBounds(40, h - 80, 60, 60);
+            if (partyButton != null) partyButton.setBounds(120, h - 80, 60, 60);
+            if (saveButton != null) saveButton.setBounds(200, h - 80, 60, 60);
         }
 
+        // マップ画面の描画メソッド
         @Override
         protected void paintComponent(Graphics g) {
             super.paintComponent(g);
-            // マップの描画処理をここに追加する
             Graphics2D g2 = (Graphics2D) g;
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
             int w = getWidth();
             int h = getHeight();
 
-            //道の描画
-            g2.setColor(new Color(245, 222, 179)); // 茶色
-            g2.fillRect(w / 10, h / 2 - 20, w * 8/10, 40); //横道
-            g2.fillRect(w / 2 - 20, h / 10, 40, h * 8/10); //縦道
+            // 道の描画
+            g2.setColor(new Color(245, 222, 179));
+            g2.fillRect(w / 10, h / 2 - 20, w * 8/10, 40);
+            g2.fillRect(w / 2 - 20, h / 10, 40, h * 8/10);
 
-            //文字・エリア枠の描画
             Font font = new Font("MS ゴシック", Font.BOLD, 22);
             g2.setFont(font);
 
-            //ボスエリア
+            // ボスエリア
             g2.setColor(Color.BLACK);
             g2.fillRect(w / 2 - 50, h / 10, 100, 50);
             g2.setColor(Color.RED);
             g2.drawString("ボス", w / 2 - 22, h / 10 + 35);
 
-            //街エリア
+            // 街エリア
             g2.setColor(Color.LIGHT_GRAY);
             g2.fillRect(w / 2 - 50, h * 9/10 - 50, 100, 50);
             g2.setColor(Color.BLUE);
             g2.drawString("街", w / 2 - 11, h * 9/10 - 15);
 
-            //深い森エリア
+            // 深い森エリア
             g2.setColor(Color.DARK_GRAY);
             g2.fillRect(w / 10, h / 2 - 60, 50, 120);
             g2.setColor(Color.WHITE);
@@ -2644,18 +2718,27 @@ public class BattleGame extends JFrame {
             g2.drawString("い", w / 10 + 14, h / 2 + 10);
             g2.drawString("森", w / 10 + 14, h / 2 + 40);
 
-            //ダンジョンエリア
-            g2.setColor(new Color(139, 69, 19)); // 茶色
+            // ダンジョンエリア
+            g2.setColor(new Color(139, 69, 19));
             g2.fillRect(w * 9/10 - 50, h / 2 - 60, 50, 120);
-            g2.setColor(new Color(144, 238, 144)); // 薄い緑
+            g2.setColor(new Color(144, 238, 144));
             g2.drawString("ダ", w * 9/10 - 38, h / 2 - 30);
             g2.drawString("ン", w * 9/10 - 38, h / 2);
             g2.drawString("ジ", w * 9/10 - 38, h / 2 + 30);
             g2.drawString("ョ", w * 9/10 - 38, h / 2 + 60);
             g2.drawString("ン", w * 9/10 - 38, h / 2 + 90);
 
-            //現在地(プレイヤーの位置)の描画
-            g2.setColor(Color.RED);
+            // ★フェニックス（動く赤いマス）の描画
+            if (phoenixSpawned) {
+                g2.setColor(new Color(255, 69, 0)); // 鮮やかな朱赤
+                g2.fillRect(phoenixX, phoenixY, 36, 36);
+                g2.setColor(Color.YELLOW);
+                g2.setStroke(new BasicStroke(2));
+                g2.drawRect(phoenixX, phoenixY, 36, 36); // 黄色い枠線でレア感を出す
+            }
+
+            // 現在地(プレイヤーの位置)の描画
+            g2.setColor(Color.BLUE);
             g2.fillRect(w / 2 - 15, h * 9/10 - 90, 30, 30);
         }
     }
@@ -2732,8 +2815,12 @@ public class BattleGame extends JFrame {
 
     // アイテム・装備の説明文を作る補助メソッド
     private String getItemDescriptionText(Item item) {
-        if (item instanceof HealItem) {
+        if (item.getName().contains("Panacea") || "デバフ回復".equals(item.getType())) {
+            return "味方の悪い状態（デバフ）をすべて解除する";
+        } else if (item instanceof HealItem) {
             return "HPを" + ((HealItem) item).getValue() + "回復する";
+        } else if (item instanceof ReviveItem) {
+            return "倒れた味方を一人復活させる";
         } else if (item instanceof EscapeItem) {
             return "戦闘から逃げる";
         } else if (item instanceof EquipmentItem) {
@@ -3625,6 +3712,10 @@ public class BattleGame extends JFrame {
         String effectText = "";
         if (item instanceof HealItem) {
             effectText = "HPを" + ((HealItem) item).getValue() + "回復する";
+        }else if (item instanceof ReviveItem) {
+            effectText = "倒れた味方を一人復活させる";
+        } else if (item instanceof EquipmentItem) {
+            effectText = "効果を発動する";
         } else if (item instanceof EscapeItem) {
             effectText = "戦闘から逃げる";
         } else if (item instanceof EquipmentItem) {
@@ -3669,47 +3760,91 @@ public class BattleGame extends JFrame {
         //現在のターンのプレイヤーの情報を取得
         Player targetPlayer = party.get(currentPlayerIndex);
 
-        //1.回復アイテム
-        if (item instanceof HealItem) {
-            HealItem healItem = (HealItem) item;
-            int healAmount = healItem.getValue();
-            targetPlayer.hp += healAmount;
-            if (targetPlayer.hp > targetPlayer.getMaxHp()) {
-                targetPlayer.hp = targetPlayer.getMaxHp();
+        // 0. 蘇生アイテム（フェニックスの羽）
+        if (item instanceof ReviveItem) {
+            // 倒れている味方を探す
+            java.util.List<Integer> deadIndices = new java.util.ArrayList<>();
+            for (int i = 0; i < party.size(); i++) {
+                if (party.get(i).getHp() <= 0) {
+                    deadIndices.add(i);
+                }
             }
-            logTextArea.append(targetPlayer.getName() + " は " + healAmount + " 回復した！\n");
+            if (deadIndices.isEmpty()) {
+                logTextArea.append("倒れている味方がいないため、" + item.getName() + " は使えなかった！\n");
+                return; // アイテムもターンも消費しない
+            }
+
+            // 倒れている味方から復活させる対象を選ぶ
+            String[] deadNames = new String[deadIndices.size()];
+            for (int i = 0; i < deadIndices.size(); i++) {
+                deadNames[i] = party.get(deadIndices.get(i)).getName();
+            }
+            int choice = JOptionPane.showOptionDialog(
+                BattleGame.this,
+                "誰を復活させますか？",
+                item.getName(),
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                deadNames,
+                deadNames[0]
+            );
+            if (choice == JOptionPane.CLOSED_OPTION) return; // キャンセル時は消費しない
+
+            int reviveIndex = deadIndices.get(choice);
+            Player reviveTarget = party.get(reviveIndex);
+            String msg = item.use(reviveTarget); // HPを最大HPの半分で復活
+            playerImageLabels[reviveIndex].setEnabled(true); // 立ち絵のグレーアウト解除
+            showPopupText("+" + reviveTarget.getHp(), Color.GREEN, playerImageLabels[reviveIndex]);
+            logTextArea.append(msg + "\n");
+
+        // 1. 回復アイテム
+        } else if (item instanceof HealItem) {
+            if ("デバフ回復".equals(item.getType()) || item.getName().contains("Panacea")) {
+                targetPlayer.cleanseDebuffs();
+                showPopupText("状態回復", Color.CYAN, playerImageLabels[currentPlayerIndex]);
+                logTextArea.append(targetPlayer.getName() + " の悪い状態がすべて解除された！\n");
+            } else {
+                HealItem healItem = (HealItem) item;
+                int healAmount = healItem.getValue();
+                targetPlayer.hp = Math.min(targetPlayer.getMaxHp(), targetPlayer.hp + healAmount);
+                showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[currentPlayerIndex]);
+                logTextArea.append(targetPlayer.getName() + " は " + healAmount + " 回復した！\n");
+            }
+
+        // 2. 逃げるアイテム
         } else if (item instanceof EscapeItem) {
-            //2.逃げるアイテム
             EscapeItem escapeItem = (EscapeItem) item;
             int escapeChance = escapeItem.getEscapeChance();
             int randomValue = (int)(Math.random() * 100);
             if (randomValue < escapeChance) {
                 logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに成功した！\n");
-                // 戦闘から逃げる処理を追加
+                itembox[itemIndex] = null;
+                GameSaveManager.updateInventorySlot(currentSaveSlot, itemIndex + 1, null);
                 cardLayout.show(mainPanel, "MAP");
                 return;
             } else {
                 logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに失敗した…\n");
             }
+
+        // 3. 装備アイテム
         } else if (item instanceof EquipmentItem) {
-            //3.装備アイテム
             EquipmentItem equipmentItem = (EquipmentItem) item;
-            // 装備の効果を発動する処理を追加
             logTextArea.append(targetPlayer.getName() + " は " + equipmentItem.getName() + " を装備した！\n");
         }
 
         // 使用したアイテムをアイテムボックスから削除
-        itembox[itemIndex] = null; //アイテムボックスのスロットを空にする
+        itembox[itemIndex] = null;
         GameSaveManager.updateInventorySlot(currentSaveSlot, itemIndex + 1, null);
         updateDisplay();
+        updatePlayerVisuals();
 
-        //ターンの処理
+        // ターンの処理
         boolean isEnemyTurn = switchNextPlayer();
 
         if (!enemyParty.isEmpty() && isEnemyTurn) {
             startEnemyTurn();
         }
-
     }
 
     //goldのsetterメソッド
@@ -3733,7 +3868,7 @@ public class BattleGame extends JFrame {
         return Math.min(50, 10 + pouchCount * 5);
     }
 
-    //アイテムボックスにアイテムを入れれるかの判定
+    //アイテムボックスにアイテムを入れれるかの判定(空きがあれば入れる、空きがなければログを表示する)
     private boolean addItemToBox(Item item) {
         int maxSlots = getMaxBoxSize();
         for (int i = 0; i < maxSlots; i++) {
