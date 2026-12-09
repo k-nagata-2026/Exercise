@@ -12,6 +12,7 @@ public class Enemy extends Character {
     private boolean frozen = false; // 凍結状態（1回行動不能）
     private int atkDownTurns = 0;   // 感電（攻撃力ダウン）の残りターン
     private int mgcDownTurns = 0;   // 水浸し（魔力ダウン）の残りターン
+    private int damageUpTurns = 0;  // 受上（被ダメージ増加）の残りターン
 
     // DBのENEMYテーブルの値をそのまま使って生成するコンストラクタ
     public Enemy(String name, int hp, int atk, int mgc, String imagePath, int rewardExp, int dropCoin) {
@@ -85,4 +86,10 @@ public class Enemy extends Character {
     public void setSkills(List<Skill> skills) {
         this.skills = skills;
     }
+
+    public void applyDamageUp(int turns) { this.damageUpTurns = turns; }
+    public int getDamageUpTurns() { return damageUpTurns; }
+    public void decrementDamageUpTurns() { if (damageUpTurns > 0) damageUpTurns--; }
+    // 受上中は1.3倍ダメージ
+    public double getDamageTakenMultiplier() { return (damageUpTurns > 0) ? 1.3 : 1.0; } 
 }

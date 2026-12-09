@@ -32,6 +32,8 @@ public class BattleGame extends JFrame {
     private static int currentSaveSlot = 1;//セーブスロット番号を保持する変数
     private int battleExpPool = 0;//戦闘中に倒した敵の経験値をためておく変数
     private Player lastAttacker = null;//とどめを刺したキャラクターを記録する変数
+    private int fireFieldTurns = 0;//炎のフィールドの残りターンを数える変数
+    private java.util.Set<Enemy> focusedEnemies = new java.util.HashSet<>();//敵の中で「狙う」攻撃をしている敵を保持するためのセット（複数体選択可能）
 
     // ★ がぞうをひょうじするためのラベル
     private JLabel backgroundLabel;   // 背景画像のラベル
@@ -189,15 +191,23 @@ public class BattleGame extends JFrame {
             currentPlayerIndex = (currentPlayerIndex + 1) % party.size(); 
 
             //インデックスが前の値より小さくなった、または0になったら一周したとみなす
-            if (currentPlayerIndex <= oldIndex){
+            if (currentPlayerIndex <= oldIndex) {
                 turnedOver = true;
             }
             
             Player p = party.get(currentPlayerIndex);
-            if (p.getHp() > 0){
-                player = p;//次のプレイヤーに切り替える
+            if (p.getHp() > 0) {
+                // ★ 行動不能（STUN）チェック
+                if (p.isStunned()) {
+                    p.setStunned(false); // 1回休みで解除
+                    logTextArea.append(p.getName() + " は行動不能で動けない！\n");
+                    showPopupText("行動不能!", Color.MAGENTA, playerImageLabels[currentPlayerIndex]);
+                    continue; // ループの中なので次の味方にスキップできる
+                }
+
+                player = p; // 次のプレイヤーに切り替える
                 updatePlayerVisuals();
-                if(currentPlayerDefeated){
+                if (currentPlayerDefeated) {
                     logTextArea.append("次のプレイヤーは" + player.getName() + "だ！\n");
                 }
                 return turnedOver;
@@ -1220,6 +1230,42 @@ public class BattleGame extends JFrame {
                         }
                     }
 
+                    // 11.5 デバフ技（単攻下・全攻下・単魔下・全魔下・単受上・全受上）
+                } else if (sType.equals("単体デバフ") || sType.equals("全体デバフ")|| sName.contains("攻下") || sName.contains("魔下") || sName.contains("受上")) {
+                    boolean isAllTarget = sType.equals("全体デバフ") || sName.startsWith("全");
+                    int repeatCount = hasOhnusa(player) ? 2 : 1;
+
+                    if (repeatCount == 2) {
+                        logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                    }
+
+                    // 対象となる敵リストを作成（全体なら生存している敵全員、単体なら先頭の生存敵1体）
+                    java.util.List<Enemy> targets = new java.util.ArrayList<>();
+                    for (Enemy enemyInside : enemyParty) {
+                        if (enemyInside.isAlive()) {
+                            targets.add(enemyInside);
+                            if (!isAllTarget) break;
+                        }
+                    }
+
+                    for (Enemy targetEnemy : targets) {
+                        int eIdx = enemyParty.indexOf(targetEnemy);
+                        for (int r = 0; r < repeatCount; r++) {
+                            if (sName.contains("攻下")) {
+                                targetEnemy.applyAtkDown( 3); // 攻撃力ダウン（3ターン）
+                                showPopupText("ATK↓", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
+                                logTextArea.append(targetEnemy.getName() + " の攻撃力が下がった！\n");
+                            } else if (sName.contains("魔下")) {
+                                targetEnemy.applyMgcDown( 3); // 魔力ダウン（3ターン）
+                                showPopupText("MGC↓", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
+                                logTextArea.append(targetEnemy.getName() + " の魔力が下がった！\n");
+                            } else if (sName.contains("受上")) {
+                                targetEnemy.applyDamageUp( 3); // 受けるダメージ増加（3ターン）
+                                showPopupText("被ダメ↑", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
+                                logTextArea.append(targetEnemy.getName() + " の受けるダメージが増えた！\n");
+                            }
+                        }
+                    }
                 // 12. かばう
                 } else if (sType.equals("かばう")) {
                     coveringPlayer = player;
@@ -2314,8 +2360,94 @@ public class BattleGame extends JFrame {
             String skillType = (chosenSkill != null) ? chosenSkill.getType() : "単体攻撃";
             double multiplier = (chosenSkill != null) ? chosenSkill.getMultiplier() : 1.0;
 
-            // 全体攻撃スキルの場合
-            if (skillType.equals("全体攻撃")) {
+            // ★ 狙う（FOCUS）状態なら今回ダメージ2倍
+            double focusMult = focusedEnemies.contains(enemyInside) ? 2.0 : 1.0;
+            if (focusMult > 1.0) {
+                focusedEnemies.remove(enemyInside);
+            }
+
+            // 1. 炎フィールド（FIRE_FIELD）
+            if (skillName.contains("炎フィールド")) {
+                fireFieldTurns = 3;
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ 辺り一面が炎の海になった！（3ターン）\n");
+
+            // 2. 分裂（SPLIT）
+            } else if (skillName.contains("分裂")) {
+                if (enemyParty.size() < 4) {
+                    Enemy clone = GameMasterManager.createEnemyFromDB(1, "B");
+                    if (clone != null) {
+                        enemyParty.add(clone);
+                        enemyIcon();
+                        logTextArea.append(enemyInside.getName() + " が分裂して " + clone.getName() + " が現れた！\n");
+                    }
+                } else {
+                    logTextArea.append(enemyInside.getName() + " は分裂しようとしたが、これ以上増えられなかった！\n");
+                }
+
+            // 3. 狙う（FOCUS）
+            } else if (skillName.contains("狙う")) {
+                focusedEnemies.add(enemyInside);
+                int eIdx = enemyParty.indexOf(enemyInside);
+                showPopupText("狙う!", Color.ORANGE, enemyImageLabels[eIdx]);
+                logTextArea.append(enemyInside.getName() + " は次の攻撃に狙いを定めた！（次回ダメージ2倍）\n");
+
+            // 4. お金を減らす（COIN_DRAIN）
+            } else if (skillName.contains("お金を減らす")) {
+                int stolen = Math.min(gold, Math.max(10, (int)(gold * 0.1)));
+                gold -= stolen;
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ 所持金から " + stolen + " コイン奪われた！\n");
+
+            // 5. 再生（REGEN）・回復スキル
+            } else if (skillType.contains("回復") || skillName.contains("再生")) {
+                int healAmount = Math.max(30, (int)(enemyInside.getMaxHp() * 0.15 * multiplier));
+                enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + healAmount);
+                int eIndex = enemyParty.indexOf(enemyInside);
+                showPopupText("+" + healAmount, Color.GREEN, enemyImageLabels[eIndex]);
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ HPが " + healAmount + " 回復した！\n");
+
+            // 6. 敵のデバフ技（単攻下・全攻下・単魔下・全魔下・単受上・全受上・行動不能・バフ解除）
+            } else if (skillType.contains("デバフ") || skillName.contains("攻下") || skillName.contains("魔下")
+                    || skillName.contains("受上") || skillName.contains("行動不能") || skillName.contains("バフ解除")) {
+                boolean isAll = skillType.equals("全体デバフ") || skillName.startsWith("全");
+                java.util.List<Player> targets = new java.util.ArrayList<>();
+                if (isAll) {
+                    targets.addAll(aliveMembers);
+                } else {
+                    targets.add(aliveMembers.get((int)(Math.random() * aliveMembers.size())));
+                }
+
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
+                for (Player t : targets) {
+                    int pIdx = party.indexOf(t);
+                    int offsetY = playerPopupCounts[pIdx] * 25;
+                    if (skillName.contains("攻下")) {
+                        int downVal = Math.max(5, (int)(t.getAtk() * 0.25));
+                        t.addAtkDebuff(downVal);
+                        showPopupText("ATK-" + downVal, Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " の攻撃力が " + downVal + " 下がった！\n");
+                    } else if (skillName.contains("魔下")) {
+                        int downVal = Math.max(5, (int)(t.getMgc() * 0.25));
+                        t.addMgcDebuff(downVal);
+                        showPopupText("MGC-" + downVal, Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " の魔力が " + downVal + " 下がった！\n");
+                    } else if (skillName.contains("受上")) {
+                        t.applyDmgUp(3);
+                        showPopupText("被ダメ↑", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " の受けるダメージが増えた！\n");
+                    } else if (skillName.contains("行動不能")) {
+                        t.setStunned(true);
+                        showPopupText("行動不能!", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " は体がしびれて動けなくなった！\n");
+                    } else if (skillName.contains("バフ解除")) {
+                        t.clearPositiveBuffs();
+                        showPopupText("バフ解除", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " の強化バフがすべて打ち消された！\n");
+                    }
+                    playerPopupCounts[pIdx]++;
+                }
+
+            // 7. 全体攻撃スキル（突進・炎・竜の爪・竜の尻尾・竜の翼・全体魔法）
+            } else if (skillType.equals("全体攻撃")) {
                 logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
                 for (Player member : aliveMembers) {
                     int pIndex = party.indexOf(member);
@@ -2329,26 +2461,18 @@ public class BattleGame extends JFrame {
                         continue;
                     }
 
-                    int damage = (int)(enemyInside.getMgc() * multiplier);
-                    damage = (int)(damage * (1.0 - member.getDamageCutRate())); // ★受下軽減
+                    int basePower = Math.max(enemyInside.getAtk(), enemyInside.getMgc());
+                    int damage = (int)(basePower * multiplier * focusMult);
+                    damage = (int)(damage * (1.0 - member.getDamageCutRate()) * member.getEnemyDebuffDamageMultiplier());
                     if (member.guardFlg == 1) damage /= 2;
                     if (damage < 1) damage = 1;
 
                     member.hp = Math.max(0, member.hp - damage);
-
                     logTextArea.append(member.getName() + " に " + damage + " のダメージ！\n");
                     int offsetY = playerPopupCounts[pIndex] * 25;
                     showPopupText("-" + damage, Color.RED, playerImageLabels[pIndex], offsetY);
                     playerPopupCounts[pIndex]++;
                 }
-
-            // 回復スキルの場合
-            } else if (skillType.contains("回復")) {
-                int healAmount = Math.max(10, (int)(enemyInside.getMaxHp() * multiplier));
-                enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + healAmount);
-                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ HPが " + healAmount + " 回復した！\n");
-                int eIndex = enemyParty.indexOf(enemyInside);
-                showPopupText("+" + healAmount, Color.GREEN, enemyImageLabels[eIndex]);
 
             // 単体攻撃（またはその他）の場合
             } else {
@@ -2374,8 +2498,17 @@ public class BattleGame extends JFrame {
                     showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
                     playerPopupCounts[pIndex]++;
                 } else {
-                    int damage = (int)(enemyInside.getAtk() * multiplier);
-                    damage = (int)(damage * (1.0 - targetPlayer.getDamageCutRate())); // ★受下軽減
+                    int damage = (int)(enemyInside.getAtk() * multiplier * focusMult);//一旦敵のダメージ全て計算
+                    damage = (int)(damage * (1.0 - targetPlayer.getDamageCutRate()) * targetPlayer.getEnemyDebuffDamageMultiplier());//ダメージ軽減処理
+
+                    // 吸収スキルの処理
+                    if (skillName.contains("吸収")) {
+                        int absorbHp = Math.max(1, damage / 2);
+                        enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + absorbHp);
+                        int eIdx = enemyParty.indexOf(enemyInside);
+                        showPopupText("+" + absorbHp, Color.GREEN, enemyImageLabels[eIdx]);
+                        logTextArea.append(enemyInside.getName() + " は HP を " + absorbHp + " 吸収した！\n");
+                    }
 
                     if (isCovered) {
                         damage = Math.max(1, (int)(damage * 0.25));
@@ -2431,15 +2564,15 @@ public class BattleGame extends JFrame {
                         battleExpPool += enemyInside.getRewardExp();
                     }
                 }
-                enemyInside.decrementAtkDownTurns();
-                enemyInside.decrementMgcDownTurns();
+                enemyInside.decrementAtkDownTurns();//攻撃力デバフのターンを減らす
+                enemyInside.decrementMgcDownTurns();//魔力デバフのターンを減らす
+                enemyInside.decrementDamageUpTurns();//被ダメージ増加デバフのターンを減らす
             }
 
             updateDisplay();
             updatePlayerVisuals();
         }
 
-        //フェニックスの常時回復：パッシブ特性
         // ★フェニックスのパッシブ特性「再生」（生きている間、毎ターン終了時に2000回復）
         for (Enemy e : enemyParty) {
             if (e.isAlive() && e.getName().contains("フェニックス")) {
@@ -2449,6 +2582,24 @@ public class BattleGame extends JFrame {
                 showPopupText("+" + heal, Color.GREEN, enemyImageLabels[eIdx]);
                 logTextArea.append(e.getName() + " は炎の力で HP が " + heal + " 再生した！\n");
             }
+        }
+
+        // ★ 炎フィールドの継続ダメージ
+        if (fireFieldTurns > 0) {
+            fireFieldTurns--;
+            logTextArea.append("燃え盛る炎フィールドがパーティーを襲う！（残り" + fireFieldTurns + "ターン）\n");
+            for (int i = 0; i < party.size(); i++) {
+                Player member = party.get(i);
+                if (member.isAlive()) {
+                    int fieldDmg = Math.max(10, (int)(member.getMaxHp() * 0.1));
+                    member.hp = Math.max(0, member.hp - fieldDmg);
+                    showPopupText("-" + fieldDmg, Color.ORANGE, playerImageLabels[i]);
+                    logTextArea.append(member.getName() + " に " + fieldDmg + " の炎ダメージ！\n");
+                }
+            }
+        }
+        for (Player member : party) {
+            member.decrementEnemyDebuffs();
         }
 
         // 敵ターン終了時の状態リセット・ターン経過
@@ -2467,8 +2618,27 @@ public class BattleGame extends JFrame {
                 break;
             }
         }
+
         if (!anyEnemyAlive) {
-            if (currentField.equals("BOSS")) {
+            if (currentField.equals("PHOENIX")) {
+                logTextArea.append("伝説のフェニックスを討伐した！\n");
+
+                Item feather = new ReviveItem(5, "フェニックスの羽", 0, "蘇生", 50, "feather_red.png");
+                if (addItemToBox(feather)) {
+                    logTextArea.append("【ドロップ】フェニックスの羽 を手に入れた！\n");
+                    JOptionPane.showMessageDialog(BattleGame.this, "フェニックスが「フェニックスの羽」をドロップした！");
+                } else {
+                    logTextArea.append("フェニックスの羽 をドロップしたが、アイテムボックスがいっぱいで持てなかった！\n");
+                }
+
+                distributeBattleExpAndLevelUp();
+                resetAllPartyBuffs();
+                GameSaveManager.savePartyData(currentSaveSlot, party);
+                GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                enemyCount = 1;
+                gameScreen(4); // マップへ戻る
+                return;
+            }else if (currentField.equals("BOSS")) {
                 if (bossStage == 1) {
                     bossStage = 2;
                     logTextArea.append("ドラゴンを倒した！\n魔王が現れた！\n");

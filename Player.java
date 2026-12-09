@@ -18,12 +18,13 @@ public class Player extends Character {
     public static final int MAX_BUFF_STACK = 10; // 累積上限10回
 
     //カウンター・ダメージ軽減・デバフ用
-    private double counterMultiplier = 0.0; // 0より大きい間カウンター状態
-    private double damageCutRate = 0.0;     // 受けるダメージ軽減率（0.3なら30%軽減）
-    private int damageCutTurns = 0;         // 軽減の残りターン
-    private boolean stunned = false;        // 行動不能などの状態異常
-    private int atkDebuff = 0;              // 敵から受けた攻撃ダウン
-    private int mgcDebuff = 0;              // 敵から受けた魔力ダウン
+    private double counterMultiplier = 0.0;// 0より大きい間カウンター状態
+    private double damageCutRate = 0.0;// 受けるダメージ軽減率（0.3なら30%軽減）
+    private int damageCutTurns = 0;// 軽減の残りターン
+    private boolean stunned = false;// 行動不能などの状態異常
+    private int atkDebuff = 0;// 敵から受けた攻撃ダウン
+    private int mgcDebuff = 0;// 敵から受けた魔力ダウン
+    private int dmgUpTurns = 0;// 敵から受けた「受上（被ダメ増加）」の残りターン
 
     //精霊用のフィールド
     private boolean isSummoned = false;
@@ -263,7 +264,22 @@ public class Player extends Character {
         stunned = false;
         atkDebuff = 0;
         mgcDebuff = 0;
+        dmgUpTurns = 0;
         return hadDebuff;
+    }
+
+    public void applyDmgUp(int turns) { this.dmgUpTurns = Math.max(this.dmgUpTurns, turns); }
+    public double getEnemyDebuffDamageMultiplier() { return (dmgUpTurns > 0) ? 1.3 : 1.0; }
+    public void decrementEnemyDebuffs() { if (dmgUpTurns > 0) dmgUpTurns--; }
+
+    // バフ解除（DISPEL）を受けたときに強化バフだけ消す
+    public void clearPositiveBuffs() {
+        this.battleAtkBuff = 0;
+        this.atkBuffCount = 0;
+        this.battleMgcBuff = 0;
+        this.mgcBuffCount = 0;
+        this.damageCutRate = 0.0;
+        this.damageCutTurns = 0;
     }
 
     // 戦闘開始時・終了時にバフをリセットする
@@ -279,6 +295,7 @@ public class Player extends Character {
         stunned = false;
         atkDebuff = 0;
         mgcDebuff = 0;
+        dmgUpTurns = 0;
     }
 
     public void setGrowthRates(int incHp, int incPow, int incMgc) {
