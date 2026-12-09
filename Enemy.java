@@ -5,6 +5,7 @@ public class Enemy extends Character {
     private int rewardExp;
     private int dropCoin;
     private List<Skill> skills = new ArrayList<>(); // DBから読み込む敵のスキル一覧
+    private String imagePath; // 敵の画像パス
 
     //状態異常・デバフ管理用フィールド
     private int burnTurns = 0;      // 火傷の残りターン
@@ -19,6 +20,11 @@ public class Enemy extends Character {
         super(name, hp, atk, mgc, imagePath, 1);
         this.rewardExp = rewardExp;
         this.dropCoin = dropCoin;
+        this.imagePath = imagePath;
+    }
+
+    public String getImagePath() {
+        return this.imagePath;
     }
 
     // 攻撃力取得（感電中は0.7倍になる）

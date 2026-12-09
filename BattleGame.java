@@ -660,20 +660,42 @@ public class BattleGame extends JFrame {
         backgroundLabel.repaint();//画面をリフレッシュする
     }
 
-    //敵の画像の切り替えメソッド
-    public void enemyIcon(){
-        //for文で横にずらしながら敵の画像をセットする
-        for (int i = 0; i < 5; i++ ){
-            if ("BOSS".equals(currentField) || "PHOENIX".equals(currentField)) {
-                // ボス戦（ドラゴン・魔王）とフェニックス戦は横幅550・高さ450で全身しっかり表示
-                enemyImageLabels[i].setBounds(600, 40, 550, 450);
-                if (i == 0) break;
+    // 敵の画像の配置・表示切り替えを行うメソッド（戦闘開始時やスライム分裂時に呼ばれる）
+    public void enemyIcon() {
+        // 最大5体分の敵表示枠（enemyImageLabels[0]〜[4]）を順番にチェックする
+        for (int i = 0; i < 5; i++) {
+            
+            // i番目の敵が存在し、かつ生きている場合のみ画像を表示する
+            if (i < enemyParty.size() && enemyParty.get(i).isAlive()) {
+                Enemy en = enemyParty.get(i); // 表示する敵のデータを取得
+
+                // ボス戦（ドラゴン・魔王）またはフェニックス戦の場合：大きく1体だけ表示
+                if ("BOSS".equals(currentField) || "PHOENIX".equals(currentField)) {
+                    enemyImageLabels[i].setBounds(600, 40, 550, 450); // 画面中央右寄りに大きく配置
+                    ImageIcon icon = new ImageIcon(en.getImagePath());
+                    Image img = icon.getImage().getScaledInstance(550, 450, Image.SCALE_SMOOTH); // 550×450にリサイズ
+                    enemyImageLabels[i].setIcon(new ImageIcon(img));
                 
+                // 通常の雑魚戦（森・ダンジョンなど）の場合：横に並べて表示
+                } else {
+                    enemyImageLabels[i].setBounds(580 + (i * 125), 120, 120, 350); // 1体ごとに125px右へずらして配置
+                    ImageIcon icon = new ImageIcon(en.getImagePath());
+                    Image img = icon.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH); // 120×120にリサイズ
+                    enemyImageLabels[i].setIcon(new ImageIcon(img));
+                }
+
+                // 画像枠を表示状態にし、グレーアウト（戦闘不能表示）を解除する
+                enemyImageLabels[i].setVisible(true);
+                enemyImageLabels[i].setEnabled(true);
+
+            // 敵が存在しない空き枠、またはすでに倒れた敵の枠の場合：画像を消して非表示にする
             } else {
-                // 雑魚敵（スライム・ゴブリンなど）は見切れないように横幅120・間隔125で配置
-                enemyImageLabels[i].setBounds(580 + (i * 125), 120, 120, 350);
+                enemyImageLabels[i].setIcon(null);
+                enemyImageLabels[i].setVisible(false);
             }
         }
+
+        // 画面のレイアウトと描画を最新状態に更新する（分裂直後などに即座に反映させるため）
         if (backgroundLabel != null) {
             backgroundLabel.revalidate();
             backgroundLabel.repaint();
@@ -813,7 +835,7 @@ public class BattleGame extends JFrame {
 
                 // 召喚とお金を投げる以外はここで技名ログを出す
                 if (!sType.equals("召喚") && !sName.contains("お金を投げる")) {
-                    logTextArea.append(player.getName() + " は " + sName + " を使った！\n");
+                    logTextArea.append(player.getName() + " は " + sName + " を使った！ (" + player.getName() + " used " + sName + "!)\n");
                 }
 
                 // 1. お金を投げる（盗賊）
@@ -822,34 +844,34 @@ public class BattleGame extends JFrame {
                     while (true) {
                         String input = JOptionPane.showInputDialog(
                             BattleGame.this,
-                            "いくら投げますか？（現在の所持金: " + gold + "コイン）",
-                            "お金を投げる",
+                            "いくら投げますか？（現在の所持金: " + gold + "コイン）\nHow many coins to throw? (Current Gold: " + gold + ")",
+                            "お金を投げる (Coin Toss)",
                             JOptionPane.QUESTION_MESSAGE
                         );
                         if (input == null) return; // キャンセル時はターンを進めない
                         try {
                             throwAmount = Integer.parseInt(input.trim());
                             if (throwAmount <= 0) {
-                                JOptionPane.showMessageDialog(BattleGame.this, "1以上の半角数字を入力してください！");
+                                JOptionPane.showMessageDialog(BattleGame.this, "1以上の半角数字を入力してください！ (Enter a number of 1 or more!)");
                                 continue;
                             }
                             break;
                         } catch (NumberFormatException ex) {
-                            JOptionPane.showMessageDialog(BattleGame.this, "半角数字を入力してください！");
+                            JOptionPane.showMessageDialog(BattleGame.this, "半角数字を入力してください！ (Please enter a valid number!)");
                         }
                     }
 
-                    logTextArea.append(player.getName() + " は " + sName + " を使った！\n");
+                    logTextArea.append(player.getName() + " は " + sName + " を使った！ (" + player.getName() + " used " + sName + "!)\n");
 
                     if (throwAmount > gold) {
                         // 所持金オーバー：見栄がバレて敵が回復する！
-                        logTextArea.append(throwAmount + "コイン投げようとしたが、お金が足りず見栄がバレた！\n");
+                        logTextArea.append(throwAmount + "コイン投げようとしたが、お金が足りず見栄がバレた！ (Not enough coins! The bluff failed!)\n");
                         for (Enemy enemyInside : enemyParty) {
                             if (enemyInside.isAlive()) {
                                 int heal = Math.min(throwAmount, Math.max(15, (int)(enemyInside.getMaxHp() * 0.3)));
                                 enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + heal);
                                 showPopupText("+" + heal, Color.GREEN, enemyImageLabels[enemyParty.indexOf(enemyInside)]);
-                                logTextArea.append(enemyInside.getName() + " は大笑いしてHPが " + heal + " 回復した！\n");
+                                logTextArea.append(enemyInside.getName() + " は大笑いしてHPが " + heal + " 回復した！ (" + enemyInside.getName() + " laughed and recovered " + heal + " HP!)\n");
                             }
                         }
                     } else {
@@ -866,13 +888,13 @@ public class BattleGame extends JFrame {
                             int damage = Math.max(1, (int)(throwAmount * 1.5));
                             aliveEnemy.hp = Math.max(0, aliveEnemy.hp - damage);
                             showPopupText("-" + damage, Color.ORANGE, enemyImageLabels[enemyParty.indexOf(aliveEnemy)]);
-                            logTextArea.append(throwAmount + "コインを投げつけ、" + aliveEnemy.getName() + " に " + damage + " のダメージ！\n");
+                            logTextArea.append(throwAmount + "コインを投げつけ、" + aliveEnemy.getName() + " に " + damage + " のダメージ！ (Threw " + throwAmount + " coins for " + damage + " DMG to " + aliveEnemy.getName() + "!)\n");
                             if (!aliveEnemy.isAlive()) {
-                                logTextArea.append(aliveEnemy.getName() + " をたおした！\n");
+                                logTextArea.append(aliveEnemy.getName() + " をたおした！ (Defeated " + aliveEnemy.getName() + "!)\n");
                                 enemyImageLabels[enemyParty.indexOf(aliveEnemy)].setEnabled(false);
                                 int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
                                 gold += getCoin;
-                                logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                                 player.setExp(player.getExp() + aliveEnemy.getRewardExp());
                                 battleExpPool += aliveEnemy.getRewardExp();
                                 lastAttacker = player;
@@ -884,12 +906,11 @@ public class BattleGame extends JFrame {
                 } else if (sType.equals("カウンター") || sName.contains("カウンター")) {
                     double mult = (selectedSkill.getMultiplier() > 0) ? selectedSkill.getMultiplier() : 0.8;
                     player.setCounterMultiplier(mult);
-                    logTextArea.append(player.getName() + " は反撃の構えをとった！\n");
-                    showPopupText("カウンター", Color.CYAN, playerImageLabels[currentPlayerIndex]);
+                    logTextArea.append(player.getName() + " は反撃の構えをとった！ (" + player.getName() + " took a counter stance!)\n");
+                    showPopupText("COUNTER!", Color.CYAN, playerImageLabels[currentPlayerIndex]);
 
                 // 3. 魔法攻撃（単体魔法・全体魔法・精霊の魔法すべて対応）
                 } else if (sType.equals("魔法") || sName.contains("魔法")) {
-                    // DBでALLは0.5、精霊の風魔法も0.5なので、それ以外は単体魔法として扱う
                     boolean isAllTarget = (selectedSkill.getMultiplier() <= 0.5 && !sName.contains("岩"))
                                        || (sName.contains("岩") && selectedSkill.getMultiplier() <= 0.5);
                     double rockBonus = sName.contains("岩") ? 1.3 : 1.0;
@@ -900,15 +921,15 @@ public class BattleGame extends JFrame {
                                 int damage = Math.max(1, (int)(player.getMgc() * selectedSkill.getMultiplier() * rockBonus));
                                 enemyInside.hp = Math.max(0, enemyInside.hp - damage);
                                 showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(enemyInside)]);
-                                logTextArea.append(player.getName() + " の魔法！ " + enemyInside.getName() + " に " + damage + " のダメージ！\n");
+                                logTextArea.append(player.getName() + " の魔法！ " + enemyInside.getName() + " に " + damage + " のダメージ！ (Magic! " + damage + " DMG to " + enemyInside.getName() + "!)\n");
                                 if (enemyInside.isAlive()) {
                                     applyMagicEffect(sName, player, enemyInside);
                                 } else {
-                                    logTextArea.append(enemyInside.getName() + " をたおした！\n");
+                                    logTextArea.append(enemyInside.getName() + " をたおした！ (Defeated " + enemyInside.getName() + "!)\n");
                                     enemyImageLabels[enemyParty.indexOf(enemyInside)].setEnabled(false);
                                     int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
                                     gold += getCoin;
-                                    logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                    logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                                     battleExpPool += enemyInside.getRewardExp();
                                     lastAttacker = player;
                                 }
@@ -926,15 +947,15 @@ public class BattleGame extends JFrame {
                             int damage = Math.max(1, (int)(player.getMgc() * selectedSkill.getMultiplier() * rockBonus));
                             aliveEnemy.hp = Math.max(0, aliveEnemy.hp - damage);
                             showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(aliveEnemy)]);
-                            logTextArea.append(player.getName() + " の魔法！ " + aliveEnemy.getName() + " に " + damage + " のダメージ！\n");
+                            logTextArea.append(player.getName() + " の魔法！ " + aliveEnemy.getName() + " に " + damage + " のダメージ！ (Magic! " + damage + " DMG to " + aliveEnemy.getName() + "!)\n");
                             if (aliveEnemy.isAlive()) {
                                 applyMagicEffect(sName, player, aliveEnemy);
                             } else {
-                                logTextArea.append(aliveEnemy.getName() + " をたおした！\n");
+                                logTextArea.append(aliveEnemy.getName() + " をたおした！ (Defeated " + aliveEnemy.getName() + "!)\n");
                                 enemyImageLabels[enemyParty.indexOf(aliveEnemy)].setEnabled(false);
                                 int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
                                 gold += getCoin;
-                                logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                                 player.setExp(player.getExp() + aliveEnemy.getRewardExp());
                                 battleExpPool += aliveEnemy.getRewardExp();
                                 lastAttacker = player;
@@ -955,13 +976,13 @@ public class BattleGame extends JFrame {
                         int damage = Math.max(1, (int)(player.getAtk() * selectedSkill.getMultiplier()));
                         aliveEnemy.hp = Math.max(0, aliveEnemy.hp - damage);
                         showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(aliveEnemy)]);
-                        logTextArea.append(player.getName() + " の攻撃！ " + aliveEnemy.getName() + " に " + damage + " のダメージ！\n");
+                        logTextArea.append(player.getName() + " の攻撃！ " + aliveEnemy.getName() + " に " + damage + " のダメージ！ (Attack! " + damage + " DMG to " + aliveEnemy.getName() + "!)\n");
                         if (!aliveEnemy.isAlive()) {
-                            logTextArea.append(aliveEnemy.getName() + " をたおした！\n");
+                            logTextArea.append(aliveEnemy.getName() + " をたおした！ (Defeated " + aliveEnemy.getName() + "!)\n");
                             enemyImageLabels[enemyParty.indexOf(aliveEnemy)].setEnabled(false);
                             int getCoin = calculateBonusCoin(aliveEnemy.getDropCoin());
                             gold += getCoin;
-                            logTextArea.append(getCoin + "コインを手に入れた！\n");
+                            logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                             player.setExp(player.getExp() + aliveEnemy.getRewardExp());
                             battleExpPool += aliveEnemy.getRewardExp();
                             lastAttacker = player;
@@ -975,13 +996,13 @@ public class BattleGame extends JFrame {
                             int damage = Math.max(1, (int)(player.getMgc() * selectedSkill.getMultiplier()));
                             enemyInside.hp = Math.max(0, enemyInside.hp - damage);
                             showPopupText("-" + damage, Color.RED, enemyImageLabels[enemyParty.indexOf(enemyInside)]);
-                            logTextArea.append(player.getName() + " の攻撃！ " + enemyInside.getName() + " に " + damage + " のダメージ！\n");
+                            logTextArea.append(player.getName() + " の攻撃！ " + enemyInside.getName() + " に " + damage + " のダメージ！ (Area Attack! " + damage + " DMG to " + enemyInside.getName() + "!)\n");
                             if (!enemyInside.isAlive()) {
-                                logTextArea.append(enemyInside.getName() + " をたおした！\n");
+                                logTextArea.append(enemyInside.getName() + " をたおした！ (Defeated " + enemyInside.getName() + "!)\n");
                                 enemyImageLabels[enemyParty.indexOf(enemyInside)].setEnabled(false);
                                 int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
                                 gold += getCoin;
-                                logTextArea.append(getCoin + "コインを手に入れた！\n");
+                                logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                                 battleExpPool += enemyInside.getRewardExp();
                                 lastAttacker = player;
                             }
@@ -997,8 +1018,8 @@ public class BattleGame extends JFrame {
 
                     int targetChoice = JOptionPane.showOptionDialog(
                         BattleGame.this,
-                        "誰を回復する？",
-                        "回復対象の選択",
+                        "誰を回復する？ (Who do you want to heal?)",
+                        "回復対象の選択 (Select Heal Target)",
                         JOptionPane.DEFAULT_OPTION,
                         JOptionPane.QUESTION_MESSAGE,
                         null,
@@ -1013,9 +1034,9 @@ public class BattleGame extends JFrame {
                         int healAmount = Math.max(1, (int)((player.getMaxHp() * 0.25 + player.getMgc() * 0.8) * selectedSkill.getMultiplier()));
                         targetPlayer.hp = Math.min(targetPlayer.getMaxHp(), targetPlayer.hp + healAmount);
                         showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[targetChoice]);
-                        logTextArea.append(player.getName() + " は " + targetPlayer.getName() + " を " + healAmount + " 回復した！\n");
+                        logTextArea.append(player.getName() + " は " + targetPlayer.getName() + " を " + healAmount + " 回復した！ (Healed " + targetPlayer.getName() + " for " + healAmount + " HP!)\n");
                     } else {
-                        logTextArea.append(targetPlayer.getName() + " はたおれているため回復できない！\n");
+                        logTextArea.append(targetPlayer.getName() + " はたおれているため回復できない！ (" + targetPlayer.getName() + " is fallen and cannot be healed!)\n");
                     }
 
                 // 7. 全体回復（HPとMGCの両方を参照）
@@ -1025,7 +1046,7 @@ public class BattleGame extends JFrame {
                             int healAmount = Math.max(1, (int)((player.getMaxHp() * 0.25 + player.getMgc() * 0.8) * selectedSkill.getMultiplier()));
                             member.hp = Math.min(member.getMaxHp(), member.hp + healAmount);
                             showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[party.indexOf(member)]);
-                            logTextArea.append(member.getName() + " のHPを " + healAmount + " 回復した！\n");
+                            logTextArea.append(member.getName() + " のHPを " + healAmount + " 回復した！ (" + member.getName() + " recovered " + healAmount + " HP!)\n");
                         }
                     }
 
@@ -1038,8 +1059,8 @@ public class BattleGame extends JFrame {
 
                     int targetChoice = JOptionPane.showOptionDialog(
                         BattleGame.this,
-                        "誰をお祓いする？",
-                        "お祓い対象の選択",
+                        "誰をお祓いする？ (Who do you want to purify?)",
+                        "お祓い対象の選択 (Select Purify Target)",
                         JOptionPane.DEFAULT_OPTION,
                         JOptionPane.QUESTION_MESSAGE,
                         null,
@@ -1052,14 +1073,14 @@ public class BattleGame extends JFrame {
                     Player targetPlayer = party.get(targetChoice);
                     if (targetPlayer.isAlive()) {
                         boolean cured = targetPlayer.cleanseDebuffs();
-                        showPopupText("お祓い", Color.WHITE, playerImageLabels[targetChoice]);
+                        showPopupText("PURIFY!", Color.WHITE, playerImageLabels[targetChoice]);
                         if (cured) {
-                            logTextArea.append(targetPlayer.getName() + " の悪い状態がすべて祓われた！\n");
+                            logTextArea.append(targetPlayer.getName() + " の悪い状態がすべて祓われた！ (" + targetPlayer.getName() + "'s debuffs were purified!)\n");
                         } else {
-                            logTextArea.append(targetPlayer.getName() + " を清めた！（悪い状態はなかった）\n");
+                            logTextArea.append(targetPlayer.getName() + " を清めた！（悪い状態はなかった） (Purified " + targetPlayer.getName() + ", no debuffs found.)\n");
                         }
                     } else {
-                        logTextArea.append(targetPlayer.getName() + " はたおれている！\n");
+                        logTextArea.append(targetPlayer.getName() + " はたおれている！ (" + targetPlayer.getName() + " is fallen!)\n");
                     }
 
                 // 9. 単即行動（祈祷師：選択した味方を次に行動させる）
@@ -1071,8 +1092,8 @@ public class BattleGame extends JFrame {
 
                     int targetChoice = JOptionPane.showOptionDialog(
                         BattleGame.this,
-                        "誰をすぐに行動させる？",
-                        "単即行動の対象選択",
+                        "誰をすぐに行動させる？ (Who should act immediately?)",
+                        "単即行動の対象選択 (Select Quick Act Target)",
                         JOptionPane.DEFAULT_OPTION,
                         JOptionPane.QUESTION_MESSAGE,
                         null,
@@ -1086,26 +1107,26 @@ public class BattleGame extends JFrame {
                     if (targetPlayer.isAlive() && targetPlayer.getHp() > 0) {
                         int repeatCount = hasOhnusa(player) ? 2 : 1;
                         if (repeatCount == 2) {
-                            logTextArea.append("大幣の力で " + sName + " が2回発動！ " + targetPlayer.getName() + " は2回連続で行動できる！\n");
+                            logTextArea.append("大幣の力で " + sName + " が2回発動！ " + targetPlayer.getName() + " は2回連続で行動できる！ (Ohnusa triggered twice! " + targetPlayer.getName() + " acts twice!)\n");
                         } else {
-                            logTextArea.append(targetPlayer.getName() + " の行動順が早まった！\n");
+                            logTextArea.append(targetPlayer.getName() + " の行動順が早まった！ (" + targetPlayer.getName() + "'s turn was hastened!)\n");
                         }
-                        showPopupText("即行動!", Color.YELLOW, playerImageLabels[targetChoice]);
+                        showPopupText("QUICK ACT!", Color.YELLOW, playerImageLabels[targetChoice]);
                         resumeAfterBonusIndex = currentPlayerIndex;
                         bonusActionPlayerIndex = targetChoice;
                         bonusActionCount = repeatCount;
                     } else {
-                        logTextArea.append(targetPlayer.getName() + " はたおれているため行動できない！\n");
+                        logTextArea.append(targetPlayer.getName() + " はたおれているため行動できない！ (" + targetPlayer.getName() + " is fallen and cannot act!)\n");
                     }
 
                 // 10. 受下バフ（単受下・全受下）
                 } else if (sName.contains("受下")) {
                     int repeatCount = hasOhnusa(player) ? 2 : 1;
-                    double cutRate = 0.25; // 1回につき25%ダメージ軽減（3ターン）
+                    double cutRate = 0.25;
 
                     if (sName.startsWith("全")) {
                         if (repeatCount == 2) {
-                            logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                            logTextArea.append("大幣の力で " + sName + " が2回発動した！ (Ohnusa triggered " + sName + " twice!)\n");
                         }
                         for (int i = 0; i < party.size(); i++) {
                             Player member = party.get(i);
@@ -1113,10 +1134,10 @@ public class BattleGame extends JFrame {
                                 for (int r = 0; r < repeatCount; r++) {
                                     member.applyDamageCut(cutRate, 3);
                                 }
-                                showPopupText("被ダメ軽減", Color.CYAN, playerImageLabels[i]);
+                                showPopupText("DMG CUT!", Color.CYAN, playerImageLabels[i]);
                             }
                         }
-                        logTextArea.append("味方全体の受けるダメージが軽減された！\n");
+                        logTextArea.append("味方全体の受けるダメージが軽減された！ (Party's incoming damage was reduced!)\n");
                     } else {
                         String[] partyNames = new String[party.size()];
                         for (int i = 0; i < party.size(); i++) {
@@ -1124,8 +1145,8 @@ public class BattleGame extends JFrame {
                         }
                         int targetChoice = JOptionPane.showOptionDialog(
                             BattleGame.this,
-                            "誰の受けるダメージを下げる？",
-                            "ダメージ軽減の対象選択",
+                            "誰の受けるダメージを下げる？ (Reduce incoming damage for whom?)",
+                            "ダメージ軽減の対象選択 (Select Defense Buff Target)",
                             JOptionPane.DEFAULT_OPTION,
                             JOptionPane.QUESTION_MESSAGE,
                             null,
@@ -1137,13 +1158,13 @@ public class BattleGame extends JFrame {
                         Player targetPlayer = party.get(targetChoice);
                         if (targetPlayer.isAlive()) {
                             if (repeatCount == 2) {
-                                logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                                logTextArea.append("大幣の力で " + sName + " が2回発動した！ (Ohnusa triggered " + sName + " twice!)\n");
                             }
                             for (int r = 0; r < repeatCount; r++) {
                                 targetPlayer.applyDamageCut(cutRate, 3);
                             }
-                            showPopupText("被ダメ軽減", Color.CYAN, playerImageLabels[targetChoice]);
-                            logTextArea.append(targetPlayer.getName() + " の受けるダメージが軽減された！\n");
+                            showPopupText("DMG CUT!", Color.CYAN, playerImageLabels[targetChoice]);
+                            logTextArea.append(targetPlayer.getName() + " の受けるダメージが軽減された！ (" + targetPlayer.getName() + "'s incoming damage was reduced!)\n");
                         }
                     }
 
@@ -1157,7 +1178,7 @@ public class BattleGame extends JFrame {
 
                     if (isAllTarget) {
                         if (repeatCount == 2) {
-                            logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                            logTextArea.append("大幣の力で " + sName + " が2回発動した！ (Ohnusa triggered " + sName + " twice!)\n");
                         }
                         for (int i = 0; i < party.size(); i++) {
                             Player member = party.get(i);
@@ -1166,16 +1187,16 @@ public class BattleGame extends JFrame {
                                     if (isMagicBuff) {
                                         if (member.getMgcBuffCount() >= Player.MAX_BUFF_STACK) break;
                                         int added = member.addMgcBuff(baseBuff);
-                                        showPopupText("mgc＋" + added, Color.BLUE, playerImageLabels[i], r * 25);
+                                        showPopupText("MGC+" + added, Color.BLUE, playerImageLabels[i], r * 25);
                                     } else {
                                         if (member.getAtkBuffCount() >= Player.MAX_BUFF_STACK) break;
                                         int added = member.addAtkBuff(baseBuff);
-                                        showPopupText("atk＋" + added, Color.BLUE, playerImageLabels[i], r * 25);
+                                        showPopupText("ATK+" + added, Color.BLUE, playerImageLabels[i], r * 25);
                                     }
                                 }
                             }
                         }
-                        logTextArea.append("味方全体の" + (isMagicBuff ? "魔力" : "攻撃力") + "が上がった！\n");
+                        logTextArea.append("味方全体の" + (isMagicBuff ? "魔力" : "攻撃力") + "が上がった！ (Party's " + (isMagicBuff ? "MGC" : "ATK") + " increased!)\n");
                     } else {
                         String[] partyNames = new String[party.size()];
                         for (int i = 0; i < party.size(); i++) {
@@ -1188,8 +1209,8 @@ public class BattleGame extends JFrame {
 
                         int targetChoice = JOptionPane.showOptionDialog(
                             BattleGame.this,
-                            "誰にバフをかける？",
-                            "バフ対象の選択",
+                            "誰にバフをかける？ (Who do you want to buff?)",
+                            "バフ対象の選択 (Select Buff Target)",
                             JOptionPane.DEFAULT_OPTION,
                             JOptionPane.QUESTION_MESSAGE,
                             null,
@@ -1202,44 +1223,44 @@ public class BattleGame extends JFrame {
                         Player targetPlayer = party.get(targetChoice);
                         if (targetPlayer.isAlive()) {
                             if (repeatCount == 2) {
-                                logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                                logTextArea.append("大幣の力で " + sName + " が2回発動した！ (Ohnusa triggered " + sName + " twice!)\n");
                             }
                             for (int r = 0; r < repeatCount; r++) {
                                 if (isMagicBuff) {
                                     if (targetPlayer.getMgcBuffCount() >= Player.MAX_BUFF_STACK) {
-                                        logTextArea.append(targetPlayer.getName() + " の魔力バフはこれ以上上がらない！（上限10回）\n");
+                                        logTextArea.append(targetPlayer.getName() + " の魔力バフはこれ以上上がらない！（上限10回） (Max MGC buff stacks reached: 10/10!)\n");
                                         break;
                                     }
                                     int added = targetPlayer.addMgcBuff(baseBuff);
                                     logTextArea.append(targetPlayer.getName() + " の魔力が " + targetPlayer.getMgc()
-                                            + " に上がった！（" + targetPlayer.getMgcBuffCount() + "/10）\n");
-                                    showPopupText("mgc＋" + added, Color.BLUE, playerImageLabels[targetChoice], r * 25);
+                                            + " に上がった！（" + targetPlayer.getMgcBuffCount() + "/10） (" + targetPlayer.getName() + "'s MGC rose to " + targetPlayer.getMgc() + "!)\n");
+                                    showPopupText("MGC+" + added, Color.BLUE, playerImageLabels[targetChoice], r * 25);
                                 } else {
                                     if (targetPlayer.getAtkBuffCount() >= Player.MAX_BUFF_STACK) {
-                                        logTextArea.append(targetPlayer.getName() + " の攻撃力バフはこれ以上上がらない！（上限10回）\n");
+                                        logTextArea.append(targetPlayer.getName() + " の攻撃力バフはこれ以上上がらない！（上限10回） (Max ATK buff stacks reached: 10/10!)\n");
                                         break;
                                     }
                                     int added = targetPlayer.addAtkBuff(baseBuff);
                                     logTextArea.append(targetPlayer.getName() + " の攻撃力が " + targetPlayer.getAtk()
-                                            + " に上がった！（" + targetPlayer.getAtkBuffCount() + "/10）\n");
-                                    showPopupText("atk＋" + added, Color.BLUE, playerImageLabels[targetChoice], r * 25);
+                                            + " に上がった！（" + targetPlayer.getAtkBuffCount() + "/10） (" + targetPlayer.getName() + "'s ATK rose to " + targetPlayer.getAtk() + "!)\n");
+                                    showPopupText("ATK+" + added, Color.BLUE, playerImageLabels[targetChoice], r * 25);
                                 }
                             }
                         } else {
-                            logTextArea.append(targetPlayer.getName() + " はたおれているためバフをかけられない！\n");
+                            logTextArea.append(targetPlayer.getName() + " はたおれているためバフをかけられない！ (" + targetPlayer.getName() + " is fallen and cannot be buffed!)\n");
                         }
                     }
 
-                    // 11.5 デバフ技（単攻下・全攻下・単魔下・全魔下・単受上・全受上）
-                } else if (sType.equals("単体デバフ") || sType.equals("全体デバフ")|| sName.contains("攻下") || sName.contains("魔下") || sName.contains("受上")) {
+                // 11.5 デバフ技（単攻下・全攻下・単魔下・全魔下・単受上・全受上・行動不能）
+                } else if (sType.equals("単体デバフ") || sType.equals("全体デバフ")
+                        || sName.contains("攻下") || sName.contains("魔下") || sName.contains("受上") || sName.contains("行動不能")) {
                     boolean isAllTarget = sType.equals("全体デバフ") || sName.startsWith("全");
                     int repeatCount = hasOhnusa(player) ? 2 : 1;
 
                     if (repeatCount == 2) {
-                        logTextArea.append("大幣の力で " + sName + " が2回発動した！\n");
+                        logTextArea.append("大幣の力で " + sName + " が2回発動した！ (Ohnusa triggered " + sName + " twice!)\n");
                     }
 
-                    // 対象となる敵リストを作成（全体なら生存している敵全員、単体なら先頭の生存敵1体）
                     java.util.List<Enemy> targets = new java.util.ArrayList<>();
                     for (Enemy enemyInside : enemyParty) {
                         if (enemyInside.isAlive()) {
@@ -1252,25 +1273,30 @@ public class BattleGame extends JFrame {
                         int eIdx = enemyParty.indexOf(targetEnemy);
                         for (int r = 0; r < repeatCount; r++) {
                             if (sName.contains("攻下")) {
-                                targetEnemy.applyAtkDown( 3); // 攻撃力ダウン（3ターン）
+                                targetEnemy.applyAtkDown(3);
                                 showPopupText("ATK↓", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
-                                logTextArea.append(targetEnemy.getName() + " の攻撃力が下がった！\n");
+                                logTextArea.append(targetEnemy.getName() + " の攻撃力が下がった！ (" + targetEnemy.getName() + "'s ATK decreased!)\n");
                             } else if (sName.contains("魔下")) {
-                                targetEnemy.applyMgcDown( 3); // 魔力ダウン（3ターン）
+                                targetEnemy.applyMgcDown(3);
                                 showPopupText("MGC↓", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
-                                logTextArea.append(targetEnemy.getName() + " の魔力が下がった！\n");
+                                logTextArea.append(targetEnemy.getName() + " の魔力が下がった！ (" + targetEnemy.getName() + "'s MGC decreased!)\n");
                             } else if (sName.contains("受上")) {
-                                targetEnemy.applyDamageUp( 3); // 受けるダメージ増加（3ターン）
-                                showPopupText("被ダメ↑", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
-                                logTextArea.append(targetEnemy.getName() + " の受けるダメージが増えた！\n");
+                                targetEnemy.applyDamageUp(3);
+                                showPopupText("DMG TAKEN↑", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
+                                logTextArea.append(targetEnemy.getName() + " の受けるダメージが増えた！ (" + targetEnemy.getName() + " takes increased damage!)\n");
+                            } else if (sName.contains("行動不能")) {
+                                targetEnemy.setFrozen(true);
+                                showPopupText("STUN!", Color.MAGENTA, enemyImageLabels[eIdx], r * 25);
+                                logTextArea.append(targetEnemy.getName() + " は行動不能になった！ (" + targetEnemy.getName() + " was stunned!)\n");
                             }
                         }
                     }
+
                 // 12. かばう
                 } else if (sType.equals("かばう")) {
                     coveringPlayer = player;
-                    logTextArea.append(player.getName() + " は仲間をかばった！\n");
-                    showPopupText("かばう", Color.BLUE, playerImageLabels[currentPlayerIndex]);
+                    logTextArea.append(player.getName() + " は仲間をかばった！ (" + player.getName() + " is covering allies!)\n");
+                    showPopupText("COVER!", Color.BLUE, playerImageLabels[currentPlayerIndex]);
 
                 // 13. 召喚
                 } else if (sType.equals("召喚")) {
@@ -1287,7 +1313,7 @@ public class BattleGame extends JFrame {
                     player.hp -= chosenSummon.getHpCost();
                     player.toransformToSpirit(chosenSummon);
                     showPopupText("-" + chosenSummon.getHpCost(), Color.MAGENTA, playerImageLabels[currentPlayerIndex]);
-                    logTextArea.append(player.getOriginalName() + " は " + chosenSummon.getName() + " を召喚した！\n");
+                    logTextArea.append(player.getOriginalName() + " は " + chosenSummon.getName() + " を召喚した！ (" + player.getOriginalName() + " summoned " + chosenSummon.getName() + "!)\n");
 
                     if (chosenSummon.getImagePath() != null) {
                         java.io.File imgFile = new java.io.File(chosenSummon.getImagePath());
@@ -1315,14 +1341,14 @@ public class BattleGame extends JFrame {
                 // 敵が全滅したときの処理
                 if (aliveEnemies.isEmpty()) {
                     if (currentField.equals("PHOENIX")) {
-                        logTextArea.append("伝説のフェニックスを討伐した！\n");
+                        logTextArea.append("伝説のフェニックスを討伐した！ (Defeated the Legendary Phoenix!)\n");
 
-                        Item feather = new ReviveItem(5, "フェニックスの羽", 0, "蘇生", 50, "feather_red.png");
+                        Item feather = new ReviveItem(5, "フェニックスの羽", 0, "蘇生", 50, "hane.png");
                         if (addItemToBox(feather)) {
-                            logTextArea.append("【ドロップ】フェニックスの羽 を手に入れた！\n");
-                            JOptionPane.showMessageDialog(BattleGame.this, "フェニックスが「フェニックスの羽」をドロップした！");
+                            logTextArea.append("【ドロップ】フェニックスの羽 を手に入れた！ ([DROP] Got Phoenix Feather!)\n");
+                            JOptionPane.showMessageDialog(BattleGame.this, "フェニックスが「フェニックスの羽」をドロップした！\n(Phoenix dropped a Phoenix Feather!)");
                         } else {
-                            logTextArea.append("フェニックスの羽 をドロップしたが、アイテムボックスがいっぱいで持てなかった！\n");
+                            logTextArea.append("フェニックスの羽 をドロップしたが、アイテムボックスがいっぱいで持てなかった！ (Phoenix Feather dropped, but inventory is full!)\n");
                         }
 
                         distributeBattleExpAndLevelUp();
@@ -1330,19 +1356,18 @@ public class BattleGame extends JFrame {
                         GameSaveManager.savePartyData(currentSaveSlot, party);
                         GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
                         enemyCount = 1;
-                        gameScreen(4); // マップへ戻る
+                        gameScreen(4);
                         return;
                     } else if (currentField.equals("BOSS")) {
                         if (bossStage == 1) {
                             bossStage = 2;
-                            logTextArea.append("ドラゴンを倒した！\n");
-                            logTextArea.append("魔王が現れた！\n");
+                            logTextArea.append("ドラゴンを倒した！ (Defeated the Dragon!)\n魔王が現れた！ (The Demon King appeared!)\n");
                             spawnEnemy();
                             enemyIcon();
                             updateDisplay();
                             return;
                         } else {
-                            logTextArea.append("魔王を倒した！\n");
+                            logTextArea.append("魔王を倒した！ (Defeated the Demon King!)\n");
                             distributeBattleExpAndLevelUp();
                             resetAllPartyBuffs();
                             GameSaveManager.savePartyData(currentSaveSlot, party);
@@ -1352,7 +1377,7 @@ public class BattleGame extends JFrame {
                             return;
                         }
                     } else {
-                        logTextArea.append("敵の群れを倒した！\n");
+                        logTextArea.append("敵の群れを倒した！ (Defeated the enemy group!)\n");
                         if (enemyCount < 5) {
                             enemyCount++;
                             spawnEnemy();
@@ -1360,7 +1385,7 @@ public class BattleGame extends JFrame {
                             updateDisplay();
                             return;
                         } else {
-                            logTextArea.append("すべての魔物を倒した\n");
+                            logTextArea.append("すべての魔物を倒した！ (Defeated all monsters!)\n");
                             distributeBattleExpAndLevelUp();
                             resetAllPartyBuffs();
                             GameSaveManager.savePartyData(currentSaveSlot, party);
@@ -1381,13 +1406,13 @@ public class BattleGame extends JFrame {
                 }
             }
         });
-
+        
         //ガードボタンの追加
         defenseButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
                 player.guardFlg = 0; // ガードフラグをリセット
-                logTextArea.append( player.getName() + "はガードした！\n");
+                logTextArea.append(player.getName() + " はガードした！ (" + player.getName() + " is guarding!)\n");
 
                 //ガードしたら、ダメージを受けないようにするためのフラグをたてる
                 player.guard(); // プレイヤーのガードフラグをたてる
@@ -1401,10 +1426,9 @@ public class BattleGame extends JFrame {
                 switchNextPlayer();
 
                 //４．敵のターン
-                if (currentPlayerIndex <= oldIndex){
+                if (currentPlayerIndex <= oldIndex) {
                     startEnemyTurn();
                 }
-                    
             }
         });
 
@@ -1413,93 +1437,103 @@ public class BattleGame extends JFrame {
             @Override
             public void actionPerformed(ActionEvent e) {
                 if (enemyParty == null || enemyParty.isEmpty()) {
-                    logTextArea.append("敵がいないためアイテムは使えません！\n");
+                    logTextArea.append("敵がいないためアイテムは使えません！ (Cannot use items outside of battle!)\n");
                     return;
                 }
                 player.guardFlg = 0;
                 showItemBox(true); // 実際に使った時だけ useItemDuringBattle 内でターンが進む
             }
         });
-        
+
         //技辞典ボタンの追加
         dictionaryButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                //技辞典内の解説
                 StringBuilder text = new StringBuilder();
-                text.append("技辞典(SKILL DICTIONARY)\n");
-                text.append("ーーーーーーーーーーーーーーーーーーーーー\n\n");
+                text.append("技辞典 (SKILL DICTIONARY)\n");
+                text.append("=========================================\n\n");
 
-                text.append("【斬る / 物理攻撃(SLASH / ATTACK)】\n");
-                text.append("・敵一体を攻撃する\n");
-                text.append("・攻撃力(ATK)×倍率ダメージ\n");
-                text.append("・Attacks a single enemy.\n");
-                text.append("・Damage: ATK × Multiplier\n\n");
+                text.append("【斬る / 物理攻撃 (SLASH / PHYSICAL ATTACK)】\n");
+                text.append("・敵一体に物理ダメージを与える（攻撃力(ATK) × 倍率）\n");
+                text.append("・Deals physical damage to a single enemy (ATK × Multiplier).\n\n");
 
-                text.append("【かばう(COVER)】\n");
-                text.append("・敵の単体攻撃をすべて代わりに受ける\n");
-                text.append("・被ダメージ×0.25\n");
-                text.append("・Takes all single-target enemy attacks.\n");
-                text.append("・Damage Taken: × 0.25\n\n");
+                text.append("【かばう (COVER)】\n");
+                text.append("・敵の単体攻撃をすべて代わりに受け、被ダメージを0.25倍に軽減する\n");
+                text.append("・Intercepts all single-target attacks and reduces damage to 0.25x.\n\n");
 
-                text.append("【カウンター(COUNTER)】\n");
-                text.append("・敵の単体攻撃を受けた後に反撃する\n");
-                text.append("・反撃ダメージ：攻撃力(ATK)×0.8\n");
-                text.append("・Counterattacks after taking a single-target hit.\n");
-                text.append("・Counter Damage: ATK × 0.8\n\n");
+                text.append("【カウンター (COUNTER)】\n");
+                text.append("・敵の単体攻撃を受けた直後に、攻撃力(ATK)×0.8で反撃する\n");
+                text.append("・Counterattacks for 0.8x ATK after taking a single-target hit.\n\n");
 
-                text.append("【魔法6種 - 単体 / 全体(MAGIC)】\n");
-                text.append("・魔力(MGC)依存の攻撃（単体：×1.0 / 全体：×0.5）\n");
-                text.append("・炎：3ターン火傷ダメージ / 氷：確率で1ターン凍結\n");
-                text.append("・雷：敵の攻撃力ダウン / 水：敵の魔力ダウン\n");
-                text.append("・風：味方全体の回避率UP / 岩：追加効果なし(威力1.3倍)\n");
-                text.append("・6 elemental spells with unique status effects.\n\n");
+                text.append("【魔法6種 - 単体 / 全体 (ELEMENTAL MAGIC)】\n");
+                text.append("・魔力(MGC)依存の魔法攻撃（単体：×1.0 / 全体：×0.5）\n");
+                text.append("・炎(Fire)：3ターン火傷 / 氷(Ice)：1ターン凍結 / 雷(Lightning)：攻下\n");
+                text.append("・水(Water)：魔下 / 風(Wind)：全体回避UP / 岩(Rock)：威力1.3倍\n");
+                text.append("・6 elemental spells with unique status effects (MGC-based).\n\n");
 
-                text.append("【お金を投げる(COIN TOSS)】\n");
-                text.append("・指定した所持金を消費して敵一体に 金額×1.5 ダメージ\n");
-                text.append("・Throws coins for 1.5x damage. Over-betting heals enemies!\n\n");
+                text.append("【お金を投げる (COIN TOSS)】\n");
+                text.append("・所持金を消費して敵一体に 金額×1.5 ダメージ\n");
+                text.append("・Throws coins for 1.5x damage.\n\n");
 
-                text.append("【召喚(SUMMON)】\n");
-                text.append("・HPを消費して精霊に変身し、精霊専用の技を使う\n");
-                text.append("・戦闘終了時に元の召喚士に戻る\n");
-                text.append("・Consumes HP to transform into a spirit.\n\n");
+                text.append("【召喚 (SUMMON)】\n");
+                text.append("・HPを消費して精霊に変身し、精霊専用の強力な技を使う（戦闘後元に戻る）\n");
+                text.append("・Consumes HP to transform into a spirit with unique skills.\n\n");
 
-                text.append("【単体回復 / 全体回復(HEAL / MASS HEAL)】\n");
-                text.append("・味方一人、または味方全体のHPを回復する\n");
-                text.append("・回復量：(最大HP×0.25 ＋ 魔力×0.8)×倍率\n");
-                text.append("・Restores HP based on Max HP and MGC.\n\n");
+                text.append("【単体回復 / 全体回復 (HEAL / MASS HEAL)】\n");
+                text.append("・味方一人、または全体のHPを回復する（最大HP×0.25 ＋ 魔力×0.8）×倍率\n");
+                text.append("・Restores HP of one or all allies based on Max HP and MGC.\n\n");
 
-                text.append("【お祓い(PURIFY)】\n");
-                text.append("・味方一人にかかっているデバフ・状態異常を解除する\n");
-                text.append("・Removes debuffs and status ailments from one ally.\n\n");
+                text.append("【お祓い (PURIFY / CLEANSE)】\n");
+                text.append("・味方一人にかかっているデバフ・状態異常をすべて解除する\n");
+                text.append("・Removes all debuffs and status ailments from one ally.\n\n");
 
-                text.append("【単攻上 / 全攻上(ATK BUFF)】\n");
-                text.append("・味方一人、または味方全体の攻撃力(ATK)を上げる（上限10回）\n");
-                text.append("・Increases ATK of one ally or all allies (Max 10 stacks).\n\n");
+                text.append("【単攻上 / 全攻上 (ATK BUFF)】\n");
+                text.append("・味方一人、または全体の攻撃力(ATK)を上げる（上限10回まで累積）\n");
+                text.append("・Increases ATK of one or all allies (Stacks up to 10 times).\n\n");
 
-                text.append("【単魔上 / 全魔上(MGC BUFF)】\n");
-                text.append("・味方一人、または味方全体の魔力(MGC)を上げる（上限10回）\n");
-                text.append("・Increases MGC of one ally or all allies (Max 10 stacks).\n\n");
+                text.append("【単魔上 / 全魔上 (MGC BUFF)】\n");
+                text.append("・味方一人、または全体の魔力(MGC)を上げる（上限10回まで累積）\n");
+                text.append("・Increases MGC of one or all allies (Stacks up to 10 times).\n\n");
 
-                text.append("【単受下 / 全受下(DEFENSE BUFF)】\n");
+                text.append("【単受下 / 全受下 (DEFENSE BUFF)】\n");
                 text.append("・3ターンの間、受けるダメージを25%軽減する\n");
                 text.append("・Reduces incoming damage by 25% for 3 turns.\n\n");
 
-                text.append("【単即行動(QUICK ACT)】\n");
-                text.append("・選択した味方一人をすぐに行動させる\n");
-                text.append("・Allows one selected ally to act immediately.\n\n");
+                text.append("【単攻下 / 全攻下 (ATK DEBUFF)】\n");
+                text.append("・3ターンの間、敵の攻撃力(ATK)を下げる\n");
+                text.append("・Lowers enemy ATK for 3 turns.\n\n");
+
+                text.append("【単魔下 / 全魔下 (MGC DEBUFF)】\n");
+                text.append("・3ターンの間、敵の魔力(MGC)を下げる\n");
+                text.append("・Lowers enemy MGC for 3 turns.\n\n");
+
+                text.append("【単受上 / 全受上 (VULNERABILITY DEBUFF)】\n");
+                text.append("・3ターンの間、敵の受けるダメージを1.3倍に増やす\n");
+                text.append("・Increases damage taken by enemies to 1.3x for 3 turns.\n\n");
+
+                text.append("【行動不能 (STUN)】\n");
+                text.append("・対象を1ターン行動不能にしてターンをスキップさせる\n");
+                text.append("・Stuns the target for 1 turn, skipping their action.\n\n");
+
+                text.append("【単即行動 (QUICK ACT)】\n");
+                text.append("・選択した味方一人をすぐに行動させる（大幣装備時は2回連続！）\n");
+                text.append("・Allows one selected ally to act immediately (Twice with Ohnusa!).\n\n");
 
                 JTextArea dictionaryArea = new JTextArea(text.toString());
                 dictionaryArea.setEditable(false);
                 dictionaryArea.setFont(new Font("MS ゴシック", Font.PLAIN, 14));
-                dictionaryArea.setCaretPosition(0); // スクロール位置を先頭に設定
+                dictionaryArea.setCaretPosition(0);
 
-                //スクロールを作成
                 JScrollPane dictionaryScroll = new JScrollPane(dictionaryArea);
                 dictionaryScroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
-                dictionaryScroll.setPreferredSize(new Dimension(500, 350));
+                dictionaryScroll.setPreferredSize(new Dimension(540, 380));
 
-                JOptionPane.showMessageDialog(BattleGame.this, dictionaryScroll, "技辞典", JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.showMessageDialog(
+                    BattleGame.this,
+                    dictionaryScroll,
+                    "技辞典 (SKILL DICTIONARY)",
+                    JOptionPane.INFORMATION_MESSAGE
+                );
             }
         });
 
@@ -2322,19 +2356,22 @@ public class BattleGame extends JFrame {
 
     //敵のターンのメソッド
     private void startEnemyTurn() {
-        logTextArea.append("敵のターンだ！\n");
+        logTextArea.append("敵のターンだ！ (Enemy Turn!)\n");
 
         //各プレイヤーが「このターンに何回ポップアップを出したか」を数えるカウンター
         int[] playerPopupCounts = new int[party.size()];
+
+        // ★ 分裂などで新しく増えた敵を一時的に溜めるリスト（ループ中のエラー防止）
+        java.util.List<Enemy> spawnedEnemies = new java.util.ArrayList<>();
 
         //敵パーティをループで回す
         for (Enemy enemyInside : enemyParty) {
             if (!enemyInside.isAlive()) continue;
 
-            // ★氷魔法の「凍結」判定
+            // ★氷魔法と行動不能の判定
             if (enemyInside.isFrozen()) {
                 enemyInside.setFrozen(false);
-                logTextArea.append(enemyInside.getName() + " は凍っていて動けない！\n");
+                logTextArea.append(enemyInside.getName() + " は動けない！ (" + enemyInside.getName() + " cannot move!)\n");
                 continue;
             }
 
@@ -2356,7 +2393,7 @@ public class BattleGame extends JFrame {
                 chosenSkill = eSkills.get(skIdx);
             }
 
-            String skillName = (chosenSkill != null) ? chosenSkill.getName() : "通常攻撃";
+            String skillName = (chosenSkill != null) ? chosenSkill.getName() : "通常攻撃 (Attack)";
             String skillType = (chosenSkill != null) ? chosenSkill.getType() : "単体攻撃";
             double multiplier = (chosenSkill != null) ? chosenSkill.getMultiplier() : 1.0;
 
@@ -2369,33 +2406,34 @@ public class BattleGame extends JFrame {
             // 1. 炎フィールド（FIRE_FIELD）
             if (skillName.contains("炎フィールド")) {
                 fireFieldTurns = 3;
-                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ 辺り一面が炎の海になった！（3ターン）\n");
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ 辺り一面が炎の海になった！（3ターン） (" + enemyInside.getName() + " used " + skillName + "! The field is ablaze for 3 turns!)\n");
 
             // 2. 分裂（SPLIT）
             } else if (skillName.contains("分裂")) {
-                if (enemyParty.size() < 4) {
-                    Enemy clone = GameMasterManager.createEnemyFromDB(1, "B");
+                int totalCount = enemyParty.size() + spawnedEnemies.size();
+                if (totalCount < 4) {
+                    String suffix = String.valueOf((char)('A' + totalCount)); // 3体目ならC、4体目ならD
+                    Enemy clone = GameMasterManager.createEnemyFromDB(1, suffix);
                     if (clone != null) {
-                        enemyParty.add(clone);
-                        enemyIcon();
-                        logTextArea.append(enemyInside.getName() + " が分裂して " + clone.getName() + " が現れた！\n");
+                        spawnedEnemies.add(clone);
+                        logTextArea.append(enemyInside.getName() + " が分裂して " + clone.getName() + " が現れた！ (" + enemyInside.getName() + " split into " + clone.getName() + "!)\n");
                     }
                 } else {
-                    logTextArea.append(enemyInside.getName() + " は分裂しようとしたが、これ以上増えられなかった！\n");
+                    logTextArea.append(enemyInside.getName() + " は分裂しようとしたが、これ以上増えられなかった！ (" + enemyInside.getName() + " tried to split, but failed!)\n");
                 }
 
             // 3. 狙う（FOCUS）
             } else if (skillName.contains("狙う")) {
                 focusedEnemies.add(enemyInside);
                 int eIdx = enemyParty.indexOf(enemyInside);
-                showPopupText("狙う!", Color.ORANGE, enemyImageLabels[eIdx]);
-                logTextArea.append(enemyInside.getName() + " は次の攻撃に狙いを定めた！（次回ダメージ2倍）\n");
+                showPopupText("FOCUS!", Color.ORANGE, enemyImageLabels[eIdx]);
+                logTextArea.append(enemyInside.getName() + " は次の攻撃に狙いを定めた！（次回ダメージ2倍） (" + enemyInside.getName() + " is focusing! Next attack deals 2x damage!)\n");
 
             // 4. お金を減らす（COIN_DRAIN）
             } else if (skillName.contains("お金を減らす")) {
                 int stolen = Math.min(gold, Math.max(10, (int)(gold * 0.1)));
                 gold -= stolen;
-                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ 所持金から " + stolen + " コイン奪われた！\n");
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ 所持金から " + stolen + " コイン奪われた！ (" + enemyInside.getName() + " stole " + stolen + " Coins!)\n");
 
             // 5. 再生（REGEN）・回復スキル
             } else if (skillType.contains("回復") || skillName.contains("再生")) {
@@ -2403,7 +2441,7 @@ public class BattleGame extends JFrame {
                 enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + healAmount);
                 int eIndex = enemyParty.indexOf(enemyInside);
                 showPopupText("+" + healAmount, Color.GREEN, enemyImageLabels[eIndex]);
-                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ HPが " + healAmount + " 回復した！\n");
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ HPが " + healAmount + " 回復した！ (" + enemyInside.getName() + " recovered " + healAmount + " HP!)\n");
 
             // 6. 敵のデバフ技（単攻下・全攻下・単魔下・全魔下・単受上・全受上・行動不能・バフ解除）
             } else if (skillType.contains("デバフ") || skillName.contains("攻下") || skillName.contains("魔下")
@@ -2416,7 +2454,7 @@ public class BattleGame extends JFrame {
                     targets.add(aliveMembers.get((int)(Math.random() * aliveMembers.size())));
                 }
 
-                logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ (" + enemyInside.getName() + " used " + skillName + "!)\n");
                 for (Player t : targets) {
                     int pIdx = party.indexOf(t);
                     int offsetY = playerPopupCounts[pIdx] * 25;
@@ -2424,37 +2462,37 @@ public class BattleGame extends JFrame {
                         int downVal = Math.max(5, (int)(t.getAtk() * 0.25));
                         t.addAtkDebuff(downVal);
                         showPopupText("ATK-" + downVal, Color.MAGENTA, playerImageLabels[pIdx], offsetY);
-                        logTextArea.append(t.getName() + " の攻撃力が " + downVal + " 下がった！\n");
+                        logTextArea.append(t.getName() + " の攻撃力が " + downVal + " 下がった！ (" + t.getName() + "'s ATK fell by " + downVal + "!)\n");
                     } else if (skillName.contains("魔下")) {
                         int downVal = Math.max(5, (int)(t.getMgc() * 0.25));
                         t.addMgcDebuff(downVal);
                         showPopupText("MGC-" + downVal, Color.MAGENTA, playerImageLabels[pIdx], offsetY);
-                        logTextArea.append(t.getName() + " の魔力が " + downVal + " 下がった！\n");
+                        logTextArea.append(t.getName() + " の魔力が " + downVal + " 下がった！ (" + t.getName() + "'s MGC fell by " + downVal + "!)\n");
                     } else if (skillName.contains("受上")) {
                         t.applyDmgUp(3);
-                        showPopupText("被ダメ↑", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
-                        logTextArea.append(t.getName() + " の受けるダメージが増えた！\n");
+                        showPopupText("DMG TAKEN↑", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " の受けるダメージが増えた！ (" + t.getName() + " takes more damage!)\n");
                     } else if (skillName.contains("行動不能")) {
                         t.setStunned(true);
-                        showPopupText("行動不能!", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
-                        logTextArea.append(t.getName() + " は体がしびれて動けなくなった！\n");
+                        showPopupText("STUN!", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " は体がしびれて動けなくなった！ (" + t.getName() + " is stunned!)\n");
                     } else if (skillName.contains("バフ解除")) {
                         t.clearPositiveBuffs();
-                        showPopupText("バフ解除", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
-                        logTextArea.append(t.getName() + " の強化バフがすべて打ち消された！\n");
+                        showPopupText("DISPEL!", Color.MAGENTA, playerImageLabels[pIdx], offsetY);
+                        logTextArea.append(t.getName() + " の強化バフがすべて打ち消された！ (" + t.getName() + "'s buffs were dispelled!)\n");
                     }
                     playerPopupCounts[pIdx]++;
                 }
 
             // 7. 全体攻撃スキル（突進・炎・竜の爪・竜の尻尾・竜の翼・全体魔法）
             } else if (skillType.equals("全体攻撃")) {
-                logTextArea.append(enemyInside.getName() + " の " + skillName + "！\n");
+                logTextArea.append(enemyInside.getName() + " の " + skillName + "！ (" + enemyInside.getName() + " used " + skillName + "!)\n");
                 for (Player member : aliveMembers) {
                     int pIndex = party.indexOf(member);
                     double evasion = getEvasionRate(member) + (tailwindActive ? 0.25 : 0.0);
 
                     if (Math.random() < evasion) {
-                        logTextArea.append(member.getName() + " は素早く攻撃を回避した！\n");
+                        logTextArea.append(member.getName() + " は素早く攻撃を回避した！ (" + member.getName() + " dodged the attack!)\n");
                         int offsetY = playerPopupCounts[pIndex] * 25;
                         showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
                         playerPopupCounts[pIndex]++;
@@ -2468,7 +2506,7 @@ public class BattleGame extends JFrame {
                     if (damage < 1) damage = 1;
 
                     member.hp = Math.max(0, member.hp - damage);
-                    logTextArea.append(member.getName() + " に " + damage + " のダメージ！\n");
+                    logTextArea.append(member.getName() + " に " + damage + " のダメージ！ (" + damage + " DMG to " + member.getName() + "!)\n");
                     int offsetY = playerPopupCounts[pIndex] * 25;
                     showPopupText("-" + damage, Color.RED, playerImageLabels[pIndex], offsetY);
                     playerPopupCounts[pIndex]++;
@@ -2482,7 +2520,7 @@ public class BattleGame extends JFrame {
                 if (coveringPlayer != null && aliveMembers.contains(coveringPlayer)) {
                     targetPlayer = coveringPlayer;
                     isCovered = true;
-                    logTextArea.append(targetPlayer.getName() + "がかばった！\n");
+                    logTextArea.append(targetPlayer.getName() + " がかばった！ (" + targetPlayer.getName() + " covered the ally!)\n");
                 } else {
                     int randomIndex = (int)(Math.random() * aliveMembers.size());
                     targetPlayer = aliveMembers.get(randomIndex);
@@ -2493,13 +2531,13 @@ public class BattleGame extends JFrame {
 
                 // 回避判定（かばっていないとき）
                 if (!isCovered && Math.random() < evasion) {
-                    logTextArea.append(enemyInside.getName() + " の " + skillName + "！ しかし " + targetPlayer.getName() + " は攻撃を回避した！\n");
+                    logTextArea.append(enemyInside.getName() + " の " + skillName + "！ しかし " + targetPlayer.getName() + " は攻撃を回避した！ (" + targetPlayer.getName() + " dodged " + skillName + "!)\n");
                     int offsetY = playerPopupCounts[pIndex] * 25;
                     showPopupText("MISS!", Color.CYAN, playerImageLabels[pIndex], offsetY);
                     playerPopupCounts[pIndex]++;
                 } else {
-                    int damage = (int)(enemyInside.getAtk() * multiplier * focusMult);//一旦敵のダメージ全て計算
-                    damage = (int)(damage * (1.0 - targetPlayer.getDamageCutRate()) * targetPlayer.getEnemyDebuffDamageMultiplier());//ダメージ軽減処理
+                    int damage = (int)(enemyInside.getAtk() * multiplier * focusMult);
+                    damage = (int)(damage * (1.0 - targetPlayer.getDamageCutRate()) * targetPlayer.getEnemyDebuffDamageMultiplier());
 
                     // 吸収スキルの処理
                     if (skillName.contains("吸収")) {
@@ -2507,18 +2545,18 @@ public class BattleGame extends JFrame {
                         enemyInside.hp = Math.min(enemyInside.getMaxHp(), enemyInside.hp + absorbHp);
                         int eIdx = enemyParty.indexOf(enemyInside);
                         showPopupText("+" + absorbHp, Color.GREEN, enemyImageLabels[eIdx]);
-                        logTextArea.append(enemyInside.getName() + " は HP を " + absorbHp + " 吸収した！\n");
+                        logTextArea.append(enemyInside.getName() + " は HP を " + absorbHp + " 吸収した！ (" + enemyInside.getName() + " absorbed " + absorbHp + " HP!)\n");
                     }
 
                     if (isCovered) {
                         damage = Math.max(1, (int)(damage * 0.25));
                         targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
-                        logTextArea.append(enemyInside.getName() + " の " + skillName + "！ " + targetPlayer.getName() + "がかばって" + damage + "ダメージを受けた！\n");
+                        logTextArea.append(enemyInside.getName() + " の " + skillName + "！ " + targetPlayer.getName() + " がかばって " + damage + " ダメージを受けた！ (" + targetPlayer.getName() + " took " + damage + " covered DMG!)\n");
                     } else {
                         if (targetPlayer.guardFlg == 1) damage /= 2;
                         damage = Math.max(1, damage);
                         targetPlayer.hp = Math.max(0, targetPlayer.hp - damage);
-                        logTextArea.append(enemyInside.getName() + " の " + skillName + "！ " + targetPlayer.getName() + " に " + damage + " のダメージ！\n");
+                        logTextArea.append(enemyInside.getName() + " の " + skillName + "！ " + targetPlayer.getName() + " に " + damage + " のダメージ！ (" + damage + " DMG to " + targetPlayer.getName() + "!)\n");
                     }
 
                     int offsetY = playerPopupCounts[pIndex] * 25;
@@ -2531,14 +2569,14 @@ public class BattleGame extends JFrame {
                         enemyInside.hp = Math.max(0, enemyInside.hp - counterDmg);
                         int eIdx = enemyParty.indexOf(enemyInside);
                         showPopupText("-" + counterDmg, Color.ORANGE, enemyImageLabels[eIdx]);
-                        logTextArea.append(targetPlayer.getName() + " のカウンター！ " + enemyInside.getName() + " に " + counterDmg + " の反撃ダメージ！\n");
+                        logTextArea.append(targetPlayer.getName() + " のカウンター！ " + enemyInside.getName() + " に " + counterDmg + " の反撃ダメージ！ (Counter! " + counterDmg + " DMG to " + enemyInside.getName() + "!)\n");
 
                         if (!enemyInside.isAlive()) {
-                            logTextArea.append(enemyInside.getName() + " をたおした！\n");
+                            logTextArea.append(enemyInside.getName() + " をたおした！ (Defeated " + enemyInside.getName() + "!)\n");
                             enemyImageLabels[eIdx].setEnabled(false);
                             int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
                             gold += getCoin;
-                            logTextArea.append(getCoin + "コインを手に入れた！\n");
+                            logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                             battleExpPool += enemyInside.getRewardExp();
                             lastAttacker = targetPlayer;
                         }
@@ -2554,23 +2592,30 @@ public class BattleGame extends JFrame {
                     enemyInside.decrementBurnTurns();
                     int eIdx = enemyParty.indexOf(enemyInside);
                     showPopupText("-" + burnDmg, Color.MAGENTA, enemyImageLabels[eIdx]);
-                    logTextArea.append(enemyInside.getName() + " は火傷で " + burnDmg + " のダメージを受けた！\n");
+                    logTextArea.append(enemyInside.getName() + " は火傷で " + burnDmg + " のダメージを受けた！ (" + enemyInside.getName() + " took " + burnDmg + " burn DMG!)\n");
                     if (!enemyInside.isAlive()) {
-                        logTextArea.append(enemyInside.getName() + " は火傷でたおれた！\n");
+                        logTextArea.append(enemyInside.getName() + " は火傷でたおれた！ (" + enemyInside.getName() + " fell to burn!)\n");
                         enemyImageLabels[eIdx].setEnabled(false);
                         int getCoin = calculateBonusCoin(enemyInside.getDropCoin());
                         gold += getCoin;
-                        logTextArea.append(getCoin + "コインを手に入れた！\n");
+                        logTextArea.append(getCoin + "コインを手に入れた！ (Got " + getCoin + " Coins!)\n");
                         battleExpPool += enemyInside.getRewardExp();
                     }
                 }
-                enemyInside.decrementAtkDownTurns();//攻撃力デバフのターンを減らす
-                enemyInside.decrementMgcDownTurns();//魔力デバフのターンを減らす
-                enemyInside.decrementDamageUpTurns();//被ダメージ増加デバフのターンを減らす
+                enemyInside.decrementAtkDownTurns();
+                enemyInside.decrementMgcDownTurns();
+                enemyInside.decrementDamageUpTurns();
             }
 
             updateDisplay();
             updatePlayerVisuals();
+        } 
+
+        // ★ 分裂した敵をパーティに合流させてアイコンを更新
+        if (!spawnedEnemies.isEmpty()) {
+            enemyParty.addAll(spawnedEnemies);
+            enemyIcon();
+            updateDisplay();
         }
 
         // ★フェニックスのパッシブ特性「再生」（生きている間、毎ターン終了時に2000回復）
@@ -2580,21 +2625,21 @@ public class BattleGame extends JFrame {
                 e.hp = Math.min(e.getMaxHp(), e.hp + heal);
                 int eIdx = enemyParty.indexOf(e);
                 showPopupText("+" + heal, Color.GREEN, enemyImageLabels[eIdx]);
-                logTextArea.append(e.getName() + " は炎の力で HP が " + heal + " 再生した！\n");
+                logTextArea.append(e.getName() + " は炎の力で HP が " + heal + " 再生した！ (" + e.getName() + " regenerated " + heal + " HP!)\n");
             }
         }
 
         // ★ 炎フィールドの継続ダメージ
         if (fireFieldTurns > 0) {
             fireFieldTurns--;
-            logTextArea.append("燃え盛る炎フィールドがパーティーを襲う！（残り" + fireFieldTurns + "ターン）\n");
+            logTextArea.append("燃え盛る炎フィールドがパーティーを襲う！（残り" + fireFieldTurns + "ターン） (The Fire Field scorches the party! " + fireFieldTurns + " turns left)\n");
             for (int i = 0; i < party.size(); i++) {
                 Player member = party.get(i);
                 if (member.isAlive()) {
                     int fieldDmg = Math.max(10, (int)(member.getMaxHp() * 0.1));
                     member.hp = Math.max(0, member.hp - fieldDmg);
                     showPopupText("-" + fieldDmg, Color.ORANGE, playerImageLabels[i]);
-                    logTextArea.append(member.getName() + " に " + fieldDmg + " の炎ダメージ！\n");
+                    logTextArea.append(member.getName() + " に " + fieldDmg + " の炎ダメージ！ (" + fieldDmg + " fire DMG to " + member.getName() + "!)\n");
                 }
             }
         }
@@ -2621,14 +2666,14 @@ public class BattleGame extends JFrame {
 
         if (!anyEnemyAlive) {
             if (currentField.equals("PHOENIX")) {
-                logTextArea.append("伝説のフェニックスを討伐した！\n");
+                logTextArea.append("伝説のフェニックスを討伐した！ (Defeated the Legendary Phoenix!)\n");
 
                 Item feather = new ReviveItem(5, "フェニックスの羽", 0, "蘇生", 50, "feather_red.png");
                 if (addItemToBox(feather)) {
-                    logTextArea.append("【ドロップ】フェニックスの羽 を手に入れた！\n");
-                    JOptionPane.showMessageDialog(BattleGame.this, "フェニックスが「フェニックスの羽」をドロップした！");
+                    logTextArea.append("【ドロップ】フェニックスの羽 を手に入れた！ ([DROP] Got Phoenix Feather!)\n");
+                    JOptionPane.showMessageDialog(BattleGame.this, "フェニックスが「フェニックスの羽」をドロップした！\n(Phoenix dropped a Phoenix Feather!)");
                 } else {
-                    logTextArea.append("フェニックスの羽 をドロップしたが、アイテムボックスがいっぱいで持てなかった！\n");
+                    logTextArea.append("フェニックスの羽 をドロップしたが、アイテムボックスがいっぱいで持てなかった！ (Phoenix Feather dropped, but inventory is full!)\n");
                 }
 
                 distributeBattleExpAndLevelUp();
@@ -2636,18 +2681,18 @@ public class BattleGame extends JFrame {
                 GameSaveManager.savePartyData(currentSaveSlot, party);
                 GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
                 enemyCount = 1;
-                gameScreen(4); // マップへ戻る
+                gameScreen(4);
                 return;
-            }else if (currentField.equals("BOSS")) {
+            } else if (currentField.equals("BOSS")) {
                 if (bossStage == 1) {
                     bossStage = 2;
-                    logTextArea.append("ドラゴンを倒した！\n魔王が現れた！\n");
+                    logTextArea.append("ドラゴンを倒した！ (Defeated the Dragon!)\n魔王が現れた！ (The Demon King appeared!)\n");
                     spawnEnemy();
                     enemyIcon();
                     updateDisplay();
                     return;
                 } else {
-                    logTextArea.append("魔王を倒した！\n");
+                    logTextArea.append("魔王を倒した！ (Defeated the Demon King!)\n");
                     distributeBattleExpAndLevelUp();
                     resetAllPartyBuffs();
                     GameSaveManager.savePartyData(currentSaveSlot, party);
@@ -2657,7 +2702,7 @@ public class BattleGame extends JFrame {
                     return;
                 }
             } else {
-                logTextArea.append("敵の群れを倒した！\n");
+                logTextArea.append("敵の群れを倒した！ (Defeated the enemy group!)\n");
                 if (enemyCount < 5) {
                     enemyCount++;
                     spawnEnemy();
@@ -2665,7 +2710,7 @@ public class BattleGame extends JFrame {
                     updateDisplay();
                     return;
                 } else {
-                    logTextArea.append("すべての魔物を倒した\n");
+                    logTextArea.append("すべての魔物を倒した！ (Defeated all monsters!)\n");
                     distributeBattleExpAndLevelUp();
                     resetAllPartyBuffs();
                     GameSaveManager.savePartyData(currentSaveSlot, party);
@@ -2679,7 +2724,7 @@ public class BattleGame extends JFrame {
 
         // ５. プレイヤーがたおれたかチェック
         if (!player.isAlive()) {
-            logTextArea.append(" " + player.getName() + " はたおれた… ゲームオーバー（Game Over）\n");
+            logTextArea.append(player.getName() + " はたおれた… (" + player.getName() + " has fallen...)\n");
         
             java.util.List<Player> aliveMembers = new java.util.ArrayList<>();
             for (Player member : party) {
@@ -2689,7 +2734,7 @@ public class BattleGame extends JFrame {
             }
 
             if (aliveMembers.isEmpty()) {
-                logTextArea.append("パーティーは全滅した… ゲームオーバー\n");
+                logTextArea.append("パーティーは全滅した… ゲームオーバー (The party was wiped out... Game Over)\n");
                 gameScreen(3);
                 return;
             } else {
@@ -2983,29 +3028,44 @@ public class BattleGame extends JFrame {
         dialog.setVisible(true);
     }
 
-    // アイテム・装備の説明文を作る補助メソッド
+    // アイテム・装備の説明文を作る補助メソッド（日英併記）
     private String getItemDescriptionText(Item item) {
         if (item.getName().contains("Panacea") || "デバフ回復".equals(item.getType())) {
-            return "味方の悪い状態（デバフ）をすべて解除する";
+            return "<html>味方の悪い状態（デバフ）をすべて解除する<br>Cures all debuffs and status ailments.</html>";
         } else if (item instanceof HealItem) {
-            return "HPを" + ((HealItem) item).getValue() + "回復する";
+            int val = ((HealItem) item).getValue();
+            return "<html>HPを " + val + " 回復する<br>Restores " + val + " HP.</html>";
         } else if (item instanceof ReviveItem) {
-            return "倒れた味方を一人復活させる";
+            return "<html>倒れた味方を一人復活させる<br>Revives one fallen ally.</html>";
         } else if (item instanceof EscapeItem) {
-            return "戦闘から逃げる";
+            return "<html>戦闘から逃げる<br>Escapes from battle.</html>";
         } else if (item instanceof EquipmentItem) {
             EquipmentItem eq = (EquipmentItem) item;
-            if (eq.isStrongBoots()) return "攻撃を20%の確率で回避できるようになる";
-            if (eq.isGreedPouch())  return "1つ装備するごとに敵が落とすコイン+5";
-            if (eq.isWisdomPouch()) return "1つ装備するごとにアイテム枠+5";
-            if (eq.isOhnusa())      return "バフ・デバフを1ターンに2回まで使える";
-            if (eq.isApron())       return "Atk+15 / Mgc+15 / HP+20<br>敵が落とすコインが2倍になる";
+            if (eq.isStrongBoots()) {
+                return "<html>攻撃を20%の確率で回避できるようになる<br>Grants a 20% chance to evade attacks.</html>";
+            }
+            if (eq.isGreedPouch()) {
+                return "<html>1つ装備するごとに敵が落とすコイン+5<br>Increases dropped coins by +5 per pouch.</html>";
+            }
+            if (eq.isWisdomPouch()) {
+                return "<html>1つ装備するごとにアイテム枠+5<br>Expands inventory slots by +5 per pouch.</html>";
+            }
+            if (eq.isOhnusa()) {
+                return "<html>バフ・デバフを1ターンに2回まで使える<br>Allows using buffs/debuffs twice per turn.</html>";
+            }
+            if (eq.isApron()) {
+                return "<html>Atk+15 / Mgc+15 / HP+20・敵のドロップコイン2倍<br>Atk+15 / Mgc+15 / HP+20 & Doubles coin drops.</html>";
+            }
 
-            StringBuilder sb = new StringBuilder();
-            if (eq.getBonusAtk() > 0) sb.append("攻撃力 +").append(eq.getBonusAtk()).append(" ");
-            if (eq.getBonusMgc() > 0) sb.append("魔力 +").append(eq.getBonusMgc()).append(" ");
+            StringBuilder sb = new StringBuilder("<html>");
+            if (eq.getBonusAtk() > 0) sb.append("攻撃力(ATK) +").append(eq.getBonusAtk()).append(" ");
+            if (eq.getBonusMgc() > 0) sb.append("魔力(MGC) +").append(eq.getBonusMgc()).append(" ");
             if (eq.getBonusHp() > 0)  sb.append("最大HP +").append(eq.getBonusHp());
-            return sb.length() > 0 ? sb.toString() : "装備すると効果を発揮する";
+            if (sb.length() > 6) {
+                sb.append("<br>Equips to boost stats.</html>");
+                return sb.toString();
+            }
+            return "<html>装備すると効果を発揮する<br>Grants special effects when equipped.</html>";
         }
         return "";
     }
@@ -3929,14 +3989,12 @@ public class BattleGame extends JFrame {
         dialog.setVisible(true);
     }
 
-    //戦闘中にアイテムの処理のメソッド
+    //戦闘中にアイテムの処理のメソッド（日英併記）
     private void useItemDuringBattle(Item item, int itemIndex) {
-        //現在のターンのプレイヤーの情報を取得
         Player targetPlayer = party.get(currentPlayerIndex);
 
         // 0. 蘇生アイテム（フェニックスの羽）
         if (item instanceof ReviveItem) {
-            // 倒れている味方を探す
             java.util.List<Integer> deadIndices = new java.util.ArrayList<>();
             for (int i = 0; i < party.size(); i++) {
                 if (party.get(i).getHp() <= 0) {
@@ -3944,18 +4002,17 @@ public class BattleGame extends JFrame {
                 }
             }
             if (deadIndices.isEmpty()) {
-                logTextArea.append("倒れている味方がいないため、" + item.getName() + " は使えなかった！\n");
-                return; // アイテムもターンも消費しない
+                logTextArea.append("倒れている味方がいないため、" + item.getName() + " は使えなかった！ (No fallen allies to revive!)\n");
+                return;
             }
 
-            // 倒れている味方から復活させる対象を選ぶ
             String[] deadNames = new String[deadIndices.size()];
             for (int i = 0; i < deadIndices.size(); i++) {
                 deadNames[i] = party.get(deadIndices.get(i)).getName();
             }
             int choice = JOptionPane.showOptionDialog(
                 BattleGame.this,
-                "誰を復活させますか？",
+                "誰を復活させますか？ (Who do you want to revive?)",
                 item.getName(),
                 JOptionPane.DEFAULT_OPTION,
                 JOptionPane.QUESTION_MESSAGE,
@@ -3963,27 +4020,27 @@ public class BattleGame extends JFrame {
                 deadNames,
                 deadNames[0]
             );
-            if (choice == JOptionPane.CLOSED_OPTION) return; // キャンセル時は消費しない
+            if (choice == JOptionPane.CLOSED_OPTION) return;
 
             int reviveIndex = deadIndices.get(choice);
             Player reviveTarget = party.get(reviveIndex);
-            String msg = item.use(reviveTarget); // HPを最大HPの半分で復活
-            playerImageLabels[reviveIndex].setEnabled(true); // 立ち絵のグレーアウト解除
+            String msg = item.use(reviveTarget);
+            playerImageLabels[reviveIndex].setEnabled(true);
             showPopupText("+" + reviveTarget.getHp(), Color.GREEN, playerImageLabels[reviveIndex]);
-            logTextArea.append(msg + "\n");
+            logTextArea.append(msg + " (" + reviveTarget.getName() + " was revived!)\n");
 
         // 1. 回復アイテム
         } else if (item instanceof HealItem) {
             if ("デバフ回復".equals(item.getType()) || item.getName().contains("Panacea")) {
                 targetPlayer.cleanseDebuffs();
-                showPopupText("状態回復", Color.CYAN, playerImageLabels[currentPlayerIndex]);
-                logTextArea.append(targetPlayer.getName() + " の悪い状態がすべて解除された！\n");
+                showPopupText("CLEANSE!", Color.CYAN, playerImageLabels[currentPlayerIndex]);
+                logTextArea.append(targetPlayer.getName() + " の悪い状態がすべて解除された！ (" + targetPlayer.getName() + "'s debuffs were cured!)\n");
             } else {
                 HealItem healItem = (HealItem) item;
                 int healAmount = healItem.getValue();
                 targetPlayer.hp = Math.min(targetPlayer.getMaxHp(), targetPlayer.hp + healAmount);
                 showPopupText("+" + healAmount, Color.GREEN, playerImageLabels[currentPlayerIndex]);
-                logTextArea.append(targetPlayer.getName() + " は " + healAmount + " 回復した！\n");
+                logTextArea.append(targetPlayer.getName() + " は " + healAmount + " 回復した！ (" + targetPlayer.getName() + " recovered " + healAmount + " HP!)\n");
             }
 
         // 2. 逃げるアイテム
@@ -3992,19 +4049,19 @@ public class BattleGame extends JFrame {
             int escapeChance = escapeItem.getEscapeChance();
             int randomValue = (int)(Math.random() * 100);
             if (randomValue < escapeChance) {
-                logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに成功した！\n");
+                logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに成功した！ (Escaped from battle!)\n");
                 itembox[itemIndex] = null;
                 GameSaveManager.updateInventorySlot(currentSaveSlot, itemIndex + 1, null);
                 cardLayout.show(mainPanel, "MAP");
                 return;
             } else {
-                logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに失敗した…\n");
+                logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに失敗した… (Failed to escape...)\n");
             }
 
         // 3. 装備アイテム
         } else if (item instanceof EquipmentItem) {
             EquipmentItem equipmentItem = (EquipmentItem) item;
-            logTextArea.append(targetPlayer.getName() + " は " + equipmentItem.getName() + " を装備した！\n");
+            logTextArea.append(targetPlayer.getName() + " は " + equipmentItem.getName() + " を装備した！ (Equipped " + equipmentItem.getName() + "!)\n");
         }
 
         // 使用したアイテムをアイテムボックスから削除
@@ -4013,9 +4070,7 @@ public class BattleGame extends JFrame {
         updateDisplay();
         updatePlayerVisuals();
 
-        // ターンの処理
         boolean isEnemyTurn = switchNextPlayer();
-
         if (!enemyParty.isEmpty() && isEnemyTurn) {
             startEnemyTurn();
         }
