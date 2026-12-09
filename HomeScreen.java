@@ -13,8 +13,12 @@ public class HomeScreen extends JFrame {
 
     private Player selectedPlayer;
     private JLabel goldDisplayLabel;
+    private JLabel heroBadge;
 
-    // प्रोग्राम सुरु हुँदा फाइलबाट पुरानो गोल्ड र बम लोड गर्ने
+    private JPanel mainMenuPanel;
+    private JPanel gameModePanel;
+    private JPanel settingsPanel;
+
     static {
         loadBankData();
     }
@@ -41,85 +45,158 @@ public class HomeScreen extends JFrame {
         background.setLayout(null);
         setContentPane(background);
 
-        JLabel heroBadge = new JLabel(
-            "HERO: " + selectedPlayer.getName().toUpperCase() + "  |  BOMBS READY: " + purchasedBombs.size(),
-            SwingConstants.CENTER
-        );
-        heroBadge.setFont(new Font("Arial", Font.BOLD, 18));
-        heroBadge.setForeground(Color.CYAN);
-        heroBadge.setOpaque(true);
-        heroBadge.setBackground(new Color(20, 20, 20, 210));
-        heroBadge.setBorder(BorderFactory.createLineBorder(Color.CYAN, 2));
-        heroBadge.setBounds(485, 210, 450, 40);
-        background.add(heroBadge);
-
-        goldDisplayLabel = new JLabel("💰 TOTAL GOLD: " + bankGold + " G", SwingConstants.CENTER);
-        goldDisplayLabel.setFont(new Font("Arial", Font.BOLD, 22));
+       // दायाँपट्टिको माथि कुना (Top-Right) मा पूरा देखिने गरी मिलाइएको पोजिसन
+        goldDisplayLabel = new JLabel("GOLD: " + bankGold + " G", SwingConstants.CENTER);
+        goldDisplayLabel.setFont(new Font("Arial", Font.BOLD, 20));
         goldDisplayLabel.setForeground(new Color(255, 215, 0));
         goldDisplayLabel.setOpaque(true);
-        goldDisplayLabel.setBackground(new Color(25, 25, 25, 220));
+        goldDisplayLabel.setBackground(new Color(20, 20, 20, 225));
         goldDisplayLabel.setBorder(BorderFactory.createLineBorder(new Color(255, 215, 0), 2));
-        goldDisplayLabel.setBounds(485, 258, 450, 42);
+        goldDisplayLabel.setBounds(900, 25, 320, 42);
         background.add(goldDisplayLabel);
 
-        JButton newGameButton = new JButton("⚔ NEW GAME (STORY)");
-        JButton infinityButton = new JButton("♾ INFINITY WAR (500 HP)");
-        JButton bombShopButton = new JButton("💣 BOMB SHOP (300 G)");
-        JButton loadGameButton = new JButton("📂 LOAD GAME");
-        JButton changeHeroButton = new JButton("🔄 CHANGE CHARACTER");
-        JButton exitButton = new JButton("❌ EXIT");
+        heroBadge = new JLabel(
+            "HERO: " + selectedPlayer.getName().toUpperCase() + "  |  BOMBS: " + purchasedBombs.size(),
+            SwingConstants.CENTER
+        );
+        heroBadge.setFont(new Font("Arial", Font.BOLD, 16));
+        heroBadge.setForeground(Color.CYAN);
+        heroBadge.setOpaque(true);
+        heroBadge.setBackground(new Color(20, 20, 20, 215));
+        heroBadge.setBorder(BorderFactory.createLineBorder(Color.CYAN, 2));
+        heroBadge.setBounds(900, 74, 320, 36);
+        background.add(heroBadge);
 
-        JButton[] buttons = {
-            newGameButton, infinityButton, bombShopButton, loadGameButton, changeHeroButton, exitButton
-        };
+        // ==========================================
+        // १. MAIN MENU PANEL (सुरुमा देखिने २ बटन मात्र)
+        // ==========================================
+        mainMenuPanel = new JPanel(null);
+        mainMenuPanel.setOpaque(false);
+        mainMenuPanel.setBounds(510, 410, 400, 200);
 
-        int y = 312;
-        for (JButton button : buttons) {
-            button.setBounds(510, y, 400, 48);
-            button.setFont(new Font("SansSerif", Font.BOLD, 19));
-            button.setForeground(new Color(255, 215, 0));
-            button.setBackground(new Color(25, 25, 25));
-            button.setFocusPainted(false);
-            background.add(button);
-            y += 58;
-        }
+        JButton gameModeBtn = createStyledButton("🎮 GAME MODE", 0, 10);
+        JButton settingsBtn = createStyledButton("⚙ SETTINGS", 0, 85);
 
-        // १. STORY MODE (NEW GAME)
-        newGameButton.addActionListener(e -> {
+        mainMenuPanel.add(gameModeBtn);
+        mainMenuPanel.add(settingsBtn);
+        background.add(mainMenuPanel);
+
+        // ==========================================
+        // २. GAME MODE PANEL (Stage Mode र Infinity War मात्र)
+        // ==========================================
+        gameModePanel = new JPanel(null);
+        gameModePanel.setOpaque(false);
+        gameModePanel.setBounds(510, 385, 400, 250);
+        gameModePanel.setVisible(false);
+
+        JButton stageModeBtn = createStyledButton("⚔ STAGE MODE (STORY)", 0, 5);
+        JButton infinityWarBtn = createStyledButton("♾ INFINITY WAR (500 HP)", 0, 72);
+        JButton backFromModeBtn = createBackButton("⬅ BACK", 0, 145);
+
+        gameModePanel.add(stageModeBtn);
+        gameModePanel.add(infinityWarBtn);
+        gameModePanel.add(backFromModeBtn);
+        background.add(gameModePanel);
+
+        // ==========================================
+        // ३. SETTINGS PANEL (Shop, Load, Change Hero, Exit)
+        // ==========================================
+        settingsPanel = new JPanel(null);
+        settingsPanel.setOpaque(false);
+        settingsPanel.setBounds(510, 360, 400, 330);
+        settingsPanel.setVisible(false);
+
+        JButton bombShopBtn = createStyledButton("💣 BOMB SHOP ", 0, 0);
+        JButton loadGameBtn = createStyledButton("📂 LOAD GAME", 0, 62);
+        JButton changeHeroBtn = createStyledButton("🔄 CHANGE CHARACTER", 0, 124);
+        JButton exitBtn = createStyledButton("❌ EXIT", 0, 186);
+        JButton backFromSettingsBtn = createBackButton("⬅ BACK", 0, 252);
+
+        settingsPanel.add(bombShopBtn);
+        settingsPanel.add(loadGameBtn);
+        settingsPanel.add(changeHeroBtn);
+        settingsPanel.add(exitBtn);
+        settingsPanel.add(backFromSettingsBtn);
+        background.add(settingsPanel);
+
+        // ==========================================
+        // मेनु नेभिगेसन एक्सनहरू
+        // ==========================================
+        gameModeBtn.addActionListener(e -> {
+            mainMenuPanel.setVisible(false);
+            settingsPanel.setVisible(false);
+            gameModePanel.setVisible(true);
+        });
+
+        settingsBtn.addActionListener(e -> {
+            mainMenuPanel.setVisible(false);
+            gameModePanel.setVisible(false);
+            settingsPanel.setVisible(true);
+        });
+
+        backFromModeBtn.addActionListener(e -> {
+            gameModePanel.setVisible(false);
+            mainMenuPanel.setVisible(true);
+        });
+
+        backFromSettingsBtn.addActionListener(e -> {
+            settingsPanel.setVisible(false);
+            mainMenuPanel.setVisible(true);
+        });
+
+        // GAME MODE भित्रका एक्सनहरू
+        stageModeBtn.addActionListener(e -> {
             showGameRules();
             BattleGame game = new BattleGame(selectedPlayer, false);
             game.setVisible(true);
             dispose();
         });
 
-        // २. INFINITY WAR MODE
-        infinityButton.addActionListener(e -> {
+        infinityWarBtn.addActionListener(e -> {
             showGameRules();
             BattleGame game = new BattleGame(selectedPlayer, true);
             game.setVisible(true);
             dispose();
         });
 
-        // ३. BOMB SHOP
-        bombShopButton.addActionListener(e -> openLobbyBombShop(heroBadge));
+        // SETTINGS भित्रका एक्सनहरू
+        bombShopBtn.addActionListener(e -> openLobbyBombShop());
 
-        // ४. LOAD GAME
-        loadGameButton.addActionListener(e -> openLoadGameDialog());
+        loadGameBtn.addActionListener(e -> openLoadGameDialog());
 
-        // ५. CHANGE CHARACTER
-        changeHeroButton.addActionListener(e -> {
+        changeHeroBtn.addActionListener(e -> {
             new CharacterSelect().setVisible(true);
             dispose();
         });
 
-        // ६. EXIT
-        exitButton.addActionListener(e -> {
+        exitBtn.addActionListener(e -> {
             saveBankData();
             System.exit(0);
         });
     }
 
-    // गोल्ड र बमलाई स्थायी रूपमा फाइलमा सेभ गर्ने मेथड
+    private JButton createStyledButton(String text, int x, int y) {
+        JButton button = new JButton(text);
+        button.setBounds(x, y, 400, 52);
+        button.setFont(new Font("SansSerif", Font.BOLD, 20));
+        button.setForeground(new Color(255, 215, 0));
+        button.setBackground(new Color(25, 25, 25));
+        button.setBorder(BorderFactory.createLineBorder(new Color(255, 215, 0), 1));
+        button.setFocusPainted(false);
+        return button;
+    }
+
+    private JButton createBackButton(String text, int x, int y) {
+        JButton button = new JButton(text);
+        button.setBounds(x, y, 400, 48);
+        button.setFont(new Font("SansSerif", Font.BOLD, 19));
+        button.setForeground(Color.WHITE);
+        button.setBackground(new Color(140, 35, 35));
+        button.setBorder(BorderFactory.createLineBorder(Color.WHITE, 1));
+        button.setFocusPainted(false);
+        return button;
+    }
+
     public static void saveBankData() {
         try (PrintWriter out = new PrintWriter(new FileWriter(BANK_FILE))) {
             out.println(bankGold);
@@ -135,7 +212,6 @@ public class HomeScreen extends JFrame {
         }
     }
 
-    // फाइलबाट पुरानो गोल्ड र बम लोड गर्ने मेथड
     public static void loadBankData() {
         File file = new File(BANK_FILE);
         if (!file.exists()) return;
@@ -158,9 +234,9 @@ public class HomeScreen extends JFrame {
         }
     }
 
-    private void openLobbyBombShop(JLabel heroBadge) {
+    private void openLobbyBombShop() {
         String[] bombOptions = {
-            "💣 Mega Bomb (100 DMG) - 300 G",
+            "💣 Mega Bomb (100 DMG) - 250 G",
             "💥 Ultra Bomb (125 DMG) - 300 G",
             "Close / बन्द गर्नुहोस्"
         };
@@ -201,9 +277,9 @@ public class HomeScreen extends JFrame {
                 JOptionPane.showMessageDialog(this, "✅ Ultra Bomb (125 Damage) किनियो!");
             }
 
-            saveBankData(); // किन्ने बित्तिकै फाइलमा सेभ गर्ने
+            saveBankData();
             goldDisplayLabel.setText("💰 TOTAL GOLD: " + bankGold + " G");
-            heroBadge.setText("HERO: " + selectedPlayer.getName().toUpperCase() + "  |  BOMBS READY: " + purchasedBombs.size());
+            heroBadge.setText("HERO: " + selectedPlayer.getName().toUpperCase() + "  |  BOMBS: " + purchasedBombs.size());
         }
     }
 
