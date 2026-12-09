@@ -11,7 +11,6 @@ public class BattleGame extends JFrame implements KeyListener {
     private JLabel statusLabel;
     private JTextArea logTextArea;
 
-
     private int loadedLvlTemp = -1;
     private int loadedGoldTemp = -1;
 
@@ -93,8 +92,8 @@ public class BattleGame extends JFrame implements KeyListener {
     // 最終ボスは、ほとんどの戦いで「あと一撃…！」で踏みとどまって倒れない。
     // 倒せるのは、戦いごとに BOSS_CLEAR_CHANCE の確率だけ（0.02 = 2% = 100回に2回）。
     // 倒しやすくしたいときは数字を大きく（例: 0.05 = 5%）、難しくしたいときは小さく（例: 0.01 = 1%）する。
-    private static final double BOSS_CLEAR_CHANCE = 0.02;
-    private boolean bossCanBeDefeated = false;
+    private boolean bossRevivedOnce = false;
+    
 
     private final int WINDOW_WIDTH = 1220;
     private final int WINDOW_HEIGHT = 1050;
@@ -103,33 +102,29 @@ public class BattleGame extends JFrame implements KeyListener {
 
     // --- 言語の設定 (Language) ---
     // "ja" = 日本語 / "en" = English。⚙ 設定 から切り替える。選んだ言語はパソコンに保存され、次に起動したときも使われる。
-    private static final java.util.prefs.Preferences PREFS =
-            java.util.prefs.Preferences.userNodeForPackage(BattleGame.class);
+    private static final java.util.prefs.Preferences PREFS = java.util.prefs.Preferences
+            .userNodeForPackage(BattleGame.class);
     private String language = loadSavedLanguage();
     private JButton titleStartBtnRef; // スタート画面の START ボタン（言語で見た目を切り替える）
-    private JButton titleExitBtnRef;  // スタート画面の EXIT ボタン
-    private JButton saveBtnRef, settingsBtnRef, titleSettingsBtnRef;       // 言語を切り替えるときに文字を変えるボタン
-    private JLabel playerHpLabelRef, playerMpLabelRef, enemyHpLabelRef;    // 同じく、HP/MP バーの名前
+    private JButton titleExitBtnRef; // スタート画面の EXIT ボタン
+    private JButton saveBtnRef, settingsBtnRef, titleSettingsBtnRef; // 言語を切り替えるときに文字を変えるボタン
+    private JLabel playerHpLabelRef, playerMpLabelRef, enemyHpLabelRef; // 同じく、HP/MP バーの名前
 
     // --- 状態異常 (Status effects) : 数字 = 残りターン数 ---
-    private int pPoison, pBurn, pStun, pAtkDown, pAtkUp;  // プレイヤー: 毒 / やけど / 気絶 / 攻撃ダウン / 攻撃アップ
-    private int ePoison, eBurn, eStun;                    // 敵: 毒 / やけど / 気絶
-    private int enemyTurnCount = 0;        // この敵が何回行動したか
+    private int pPoison, pBurn, pStun, pAtkDown, pAtkUp; // プレイヤー: 毒 / やけど / 気絶 / 攻撃ダウン / 攻撃アップ
+    private int ePoison, eBurn, eStun; // 敵: 毒 / やけど / 気絶
+    private int enemyTurnCount = 0; // この敵が何回行動したか
     private boolean enemyCharging = false; // 敵が力を溜めている（次のターンに強い攻撃）
-    private boolean bossPhase2 = false;    // ボスの第2形態
-    private int damageTakenThisStage = 0;  // このステージで受けたダメージ（ノーダメージ実績用）
-    private int maxComboThisRun = 0;       // 最大コンボ（スコア用）
-    private int armorCount = 0;            // 買った鎧の数（1個につき被ダメージ-8%、最大5個）
-    private int playerShake = 0;           // プレイヤーがダメージを受けたときの揺れ
+    private boolean bossPhase2 = false; // ボスの第2形態
+    private int damageTakenThisStage = 0; // このステージで受けたダメージ（ノーダメージ実績用）
+    private int maxComboThisRun = 0; // 最大コンボ（スコア用）
+    private int armorCount = 0; // 買った鎧の数（1個につき被ダメージ-8%、最大5個）
+    private int playerShake = 0; // プレイヤーがダメージを受けたときの揺れ
     private boolean screenShaking = false;
     private String clearExtra = "";
     private JButton buyArmorButton, buyItemButton;
 
-
-
-
-
-public BattleGame() {
+    public BattleGame() {
         // 1. Start Screen Label Setup
         startScreenLabel = new JLabel(t("クリックしてスタート / ロード", "Click to start / load"), SwingConstants.CENTER);
 
@@ -145,7 +140,7 @@ public BattleGame() {
 
                     if (idList != null && !idList.isEmpty()) {
                         for (int id : idList) {
-                            optionsList.add(id); // 
+                            optionsList.add(id); //
                         }
                     }
 
@@ -158,22 +153,21 @@ public BattleGame() {
                             JOptionPane.QUESTION_MESSAGE,
                             null,
                             idOptions,
-                            idOptions[idOptions.length - 1]
-                    );
+                            idOptions[idOptions.length - 1]);
 
-                    if (loadSelected == null) return; 
+                    if (loadSelected == null)
+                        return;
 
                     int savedLvl = 1;
-
 
                     if (loadSelected instanceof Integer) {
                         int chosenId = (Integer) loadSelected;
                         int[] loadedData = GameSaveManager.loadGameDataById(chosenId);
 
                         if (loadedData != null && loadedData[0] > 0) {
-                            int plyrNo = loadedData[0];       // 1: hero, 2: wizard, 3: human
-                            savedLvl = loadedData[1];         // PLAYER_LVL
-                            int savedBalance = loadedData[2];   // BALANCE
+                            int plyrNo = loadedData[0]; // 1: hero, 2: wizard, 3: human
+                            savedLvl = loadedData[1]; // PLAYER_LVL
+                            int savedBalance = loadedData[2]; // BALANCE
 
                             // Gold Assign
                             playerGold = savedBalance;
@@ -189,9 +183,10 @@ public BattleGame() {
                                 currentSelectedType = "human";
                             }
 
-                            JOptionPane.showMessageDialog(BattleGame.this, 
-                                t("セーブID ", "Save ") + chosenId + t(" のデータをロードしました！\n", " has been loaded!\n") +
-                                "Level: " + savedLvl + " | Gold: " + savedBalance + t("G から再開します。", "G. Resuming from here."));
+                            JOptionPane.showMessageDialog(BattleGame.this,
+                                    t("セーブID ", "Save ") + chosenId + t(" のデータをロードしました！\n", " has been loaded!\n") +
+                                            "Level: " + savedLvl + " | Gold: " + savedBalance
+                                            + t("G から再開します。", "G. Resuming from here."));
                         }
                     } else {
                         // New Game (Lv.1)
@@ -210,7 +205,7 @@ public BattleGame() {
                     player.setHp(maxHp);
 
                     isGameStarted = true;
-                    
+
                     if (startScreenLabel != null) {
                         startScreenLabel.setVisible(false);
                     }
@@ -219,7 +214,7 @@ public BattleGame() {
                     }
 
                     updateGameScreenUI();
-                    
+
                     revalidate();
                     repaint();
 
@@ -229,10 +224,6 @@ public BattleGame() {
                 }
             }
         });
-
-
-
-
 
         // 3. Frame Configuration & Items setup
         setTitle(t("本格RPG - ハイブリッド・アンロックバトルシステム + Visual FX", "Battle RPG - Hybrid Unlock Battle System + Visual FX"));
@@ -303,8 +294,7 @@ public BattleGame() {
                         JOptionPane.QUESTION_MESSAGE,
                         null,
                         idOptions,
-                        idOptions[idOptions.length - 1]
-                );
+                        idOptions[idOptions.length - 1]);
 
                 if (loadSelected == null) {
                     isGameStarted = false;
@@ -346,9 +336,10 @@ public BattleGame() {
                         // セーブされたアイテムを復元する
                         restoreItemsFromSave(chosenId);
 
-                        JOptionPane.showMessageDialog(BattleGame.this, 
-                            t("セーブID ", "Save ") + chosenId + t(" のデータをロードしました！\n", " has been loaded!\n") +
-                            "Level: " + savedLvl + " | Gold: " + savedBalance + t("G から再開します。", "G. Resuming from here."));
+                        JOptionPane.showMessageDialog(BattleGame.this,
+                                t("セーブID ", "Save ") + chosenId + t(" のデータをロードしました！\n", " has been loaded!\n") +
+                                        "Level: " + savedLvl + " | Gold: " + savedBalance
+                                        + t("G から再開します。", "G. Resuming from here."));
                     }
                 } else {
                     // --- 新しく始める (New Game -> Character Select) ---
@@ -410,10 +401,6 @@ public BattleGame() {
         // 3. 全体ウィンドウ (CardLayout) に START 画面を追加登録
         getContentPane().add(mainStartPanel, "START");
 
-
-
-        
-
         // ==========================================
         // २. GAMEPLAY PANEL
         // ==========================================
@@ -451,7 +438,8 @@ public BattleGame() {
                 itemUsesLeft++;
                 healButton.setText(t("💚 回復 (残り: ", "💚 Heal (left: ") + itemUsesLeft + ")");
                 playSE("hp.wav");
-                logTextArea.append(t("🛒 [SHOP] ポーションを購入しました！(残り: ", "🛒 [SHOP] Potion purchased! (left: ") + itemUsesLeft + t("回)\n", " uses)\n"));
+                logTextArea.append(t("🛒 [SHOP] ポーションを購入しました！(残り: ", "🛒 [SHOP] Potion purchased! (left: ")
+                        + itemUsesLeft + t("回)\n", " uses)\n"));
                 updateDisplay();
             } else {
                 logTextArea.append(t("❌ [SHOP] ゴールドが足りません！\n", "❌ [SHOP] Not enough gold!\n"));
@@ -463,7 +451,9 @@ public BattleGame() {
                 playerGold -= 100;
                 attackBuffCount++;
                 playSE("hp.wav");
-                logTextArea.append(t("🛒 [SHOP] 伝説の剣を購入！攻撃力 +15 (合計バフ: +", "🛒 [SHOP] Legendary Sword purchased! ATK +15 (total buff: +") + (attackBuffCount * 15) + ")\n");
+                logTextArea.append(t("🛒 [SHOP] 伝説の剣を購入！攻撃力 +15 (合計バフ: +",
+                        "🛒 [SHOP] Legendary Sword purchased! ATK +15 (total buff: +") + (attackBuffCount * 15)
+                        + ")\n");
                 updateDisplay();
             } else {
                 logTextArea.append(t("❌ [SHOP] ゴールドが足りません！\n", "❌ [SHOP] Not enough gold!\n"));
@@ -484,7 +474,8 @@ public BattleGame() {
                 armorCount++;
                 playSE("hp.wav");
                 buyArmorButton.setText(armorBtnText());
-                logTextArea.append(t("🛒 [SHOP] 鎧を購入！受けるダメージ -", "🛒 [SHOP] Armor purchased! Damage taken -") + (armorCount * 8) + "%\n");
+                logTextArea.append(t("🛒 [SHOP] 鎧を購入！受けるダメージ -", "🛒 [SHOP] Armor purchased! Damage taken -")
+                        + (armorCount * 8) + "%\n");
                 if (armorCount >= 5) {
                     String a = unlockAch("armor_max");
                     if (!a.isEmpty()) {
@@ -550,7 +541,6 @@ public BattleGame() {
 
         try {
             ImageIcon clearIcon = new ImageIcon("game clear.png");
-            switchBGM("game win.wav");
             Image scaledClear = clearIcon.getImage().getScaledInstance(800, 350, Image.SCALE_SMOOTH);
             bigGameClearButton = new JButton(new ImageIcon(scaledClear));
         } catch (Exception e) {
@@ -564,7 +554,6 @@ public BattleGame() {
 
         try {
             ImageIcon overIcon = new ImageIcon("game over.png");
-            switchBGM("game lose.wav");
             Image scaledOver = overIcon.getImage().getScaledInstance(800, 350, Image.SCALE_SMOOTH);
             bigGameOverButton = new JButton(new ImageIcon(scaledOver));
         } catch (Exception e) {
@@ -584,7 +573,8 @@ public BattleGame() {
 
         JPanel bottomPanel = new JPanel(new BorderLayout());
 
-        statusLabel = new JLabel(t("【操作】 SPACE : 攻撃 | S : スキル | D : 防御 | H : 回復 | I : アイテム| R : 逃げる", "[Controls] SPACE: Attack | S: Skill | D: Defend | H: Heal | I: Item | R: Run"), JLabel.CENTER);
+        statusLabel = new JLabel(t("【操作】 SPACE : 攻撃 | S : スキル | D : 防御 | H : 回復 | I : アイテム| R : 逃げる",
+                "[Controls] SPACE: Attack | S: Skill | D: Defend | H: Heal | I: Item | R: Run"), JLabel.CENTER);
         statusLabel.setFont(new Font("MS ゴシック", Font.BOLD, 16));
         statusLabel.setForeground(Color.DARK_GRAY);
         statusLabel.setBorder(BorderFactory.createEmptyBorder(5, 0, 5, 0));
@@ -644,6 +634,7 @@ public BattleGame() {
         healButton.setForeground(Color.WHITE);
 
         itemButton = new JButton("Item");
+        itemButton.setFocusable(false); // キー操作が止まらないように
 
         runButton = new JButton(t("🏃 逃げる", "🏃 Run"));
         runButton.setBackground(Color.decode("#5A5A5A"));
@@ -663,11 +654,12 @@ public BattleGame() {
         saveButton.setBackground(Color.decode("#4f2f36"));
         saveButton.setForeground(Color.GREEN);
         saveButton.setVisible(true);
+        saveButton.setFocusable(false);
         saveBtnRef = saveButton;
 
-
-        JButton[] allButtons = {attackButton, skillButton, defendButton, healButton, runButton, nextStageButton, restartButton};
-        Font btnFont = new Font("MS ゴシック", Font.BOLD, 16); 
+        JButton[] allButtons = { attackButton, skillButton, defendButton, healButton, runButton, nextStageButton,
+                restartButton };
+        Font btnFont = new Font("MS ゴシック", Font.BOLD, 16);
 
         for (JButton btn : allButtons) {
             btn.setFont(btnFont);
@@ -692,6 +684,9 @@ public BattleGame() {
         });
 
         itemButton.addActionListener(e -> {
+            // クリア後・ゲームオーバー後・攻撃中はアイテムを使えない
+            if (isGameOverState || isAttacking || turnLocked)
+                return;
 
             // 1. ダイアログに表示（ひょうじ）するための「選択肢（せんたくし）リスト（文字列（もじれつ））」を作る（つくる）
             String[] choices = new String[10];
@@ -750,7 +745,9 @@ public BattleGame() {
                     addItemToBox(new Herb());
                     logTextArea.append("★ " + enemy.getName() + t(" が薬草を落とした！\n", " dropped a herb!\n"));
                 }
-                spawnEnemy();
+                updateDisplay();
+                onEnemyDefeated(); // 通常攻撃と同じ: ごほうび・レベルアップ・ステージクリア
+                return;
             }
             updateDisplay();
         });
@@ -771,6 +768,12 @@ public BattleGame() {
         settingsButton.setFocusable(false);
         settingsButton.addActionListener(e -> showSettingsDialog(true)); // ゲーム中: 保存アイテムの削除も出す
         buttonPanel.add(settingsButton);
+        teamButton = new JButton("🌟 Team 0%");
+        teamButton.setFont(btnFont);
+        teamButton.setFocusable(false);
+        teamButton.setEnabled(false);
+        teamButton.addActionListener(e -> teamAttack());
+        buttonPanel.add(teamButton);
         settingsBtnRef = settingsButton;
 
         bottomPanel.add(statusLabel, BorderLayout.NORTH);
@@ -795,6 +798,7 @@ public BattleGame() {
             if (isGameStarted) {
                 updateMovement();
                 updateAnimation();
+                drawParty();
             }
         });
         gameLoop.start();
@@ -879,7 +883,8 @@ public BattleGame() {
                 ((Timer) e.getSource()).stop();
                 return;
             }
-            setLocation(origin.x + (int) ((Math.random() - 0.5) * 2 * power), origin.y + (int) ((Math.random() - 0.5) * 2 * power));
+            setLocation(origin.x + (int) ((Math.random() - 0.5) * 2 * power),
+                    origin.y + (int) ((Math.random() - 0.5) * 2 * power));
         });
         tm.start();
     }
@@ -1002,6 +1007,10 @@ public BattleGame() {
             useHealItem();
         if (key == KeyEvent.VK_R)
             triggerRunDialog();
+        if (key == KeyEvent.VK_T)
+            teamAttack();
+        if (key == KeyEvent.VK_I)
+            itemButton.doClick();
     }
 
     @Override
@@ -1018,18 +1027,23 @@ public BattleGame() {
     }
 
     private void handleAttackAction() {
-        if (isGameOverState || isAttacking)
+        if (isGameOverState || isAttacking || turnLocked)
             return;
         if (skipIfStunned())
             return;
+        turnLocked = partyMode();
         animateAttackAndExecute(false);
     }
 
     private void handleSkillAction() {
-        if (isGameOverState || isAttacking)
+        if (isGameOverState || isAttacking || turnLocked)
             return;
         if (skipIfStunned())
             return;
+        if (partyMode()) {
+            choosePower();
+            return;
+        }
         if (player.getMp() < 40) {
             logTextArea.append(t("⚠ MPが足りません！ (必要MP: 40)\n", "⚠ Not enough MP! (40 MP needed)\n"));
             return;
@@ -1066,10 +1080,11 @@ public BattleGame() {
     }
 
     private void handleDefendAction() {
-        if (isGameOverState)
+        if (isGameOverState || turnLocked)
             return;
         if (skipIfStunned())
             return;
+        turnLocked = partyMode();
         isPlayerDefending = true;
         int mpRecovery = player.getName().contains("wizard") && player.getLevel() >= 5 ? 35 : 20;
         player.setMp(Math.min(100, player.getMp() + mpRecovery));
@@ -1083,12 +1098,14 @@ public BattleGame() {
         if (heroLevel >= 3 && !isWizardUnlocked) {
             isWizardUnlocked = true;
             triggerFlashEffect(Color.CYAN);
-            logTextArea.append(t("\n👑 【UNLOCK】 ゆうしゃのレベルが3に達したため『wizard』が解放されました！\n\n", "\n👑 [UNLOCK] The Hero reached Level 3, so 'Wizard' is unlocked!\n\n"));
+            logTextArea.append(t("\n👑 【UNLOCK】 ゆうしゃのレベルが3に達したため『wizard』が解放されました！\n\n",
+                    "\n👑 [UNLOCK] The Hero reached Level 3, so 'Wizard' is unlocked!\n\n"));
         }
         if (wizardLevel >= 4 && !isHumanUnlocked) {
             isHumanUnlocked = true;
             triggerFlashEffect(new Color(255, 215, 0));
-            logTextArea.append(t("\n👑 【UNLOCK】 wizardのレベルが4に達したため『human』が解放されました！\n\n", "\n👑 [UNLOCK] The Wizard reached Level 4, so 'Human' is unlocked!\n\n"));
+            logTextArea.append(t("\n👑 【UNLOCK】 wizardのレベルが4に達したため『human』が解放されました！\n\n",
+                    "\n👑 [UNLOCK] The Wizard reached Level 4, so 'Human' is unlocked!\n\n"));
         }
     }
 
@@ -1096,7 +1113,8 @@ public BattleGame() {
         if (isGameOverState)
             return;
         logTextArea.append("🏃 " + pn() + t(" は戦場から離脱した！\n", " fled the battlefield!\n"));
-        showGameClearOrEndScreen(false, t("🏃 戦場から離脱しました！タイトルに戻って仕切り直しましょう。", "🏃 You fled the battlefield! Return to the title and try again."));
+        showGameClearOrEndScreen(false, t("🏃 戦場から離脱しました！タイトルに戻って仕切り直しましょう。",
+                "🏃 You fled the battlefield! Return to the title and try again."));
     }
 
     private void executePlayerTurn(boolean isSkill) {
@@ -1122,11 +1140,13 @@ public BattleGame() {
         baseDamage += (attackBuffCount * 15);
         baseDamage += GameProgress.getStat(currentSelectedType, "atk") * 4; // ステータスポイント(ATK)
         if (pAtkUp > 0)
-            baseDamage = (int) (baseDamage * 1.3);   // 攻撃アップ中 +30%
+            baseDamage = (int) (baseDamage * 1.3); // 攻撃アップ中 +30%
         if (pAtkDown > 0)
-            baseDamage = (int) (baseDamage * 0.7);   // 攻撃ダウン中 -30%
+            baseDamage = (int) (baseDamage * 0.7); // 攻撃ダウン中 -30%
 
         int finalDamage = isCritical ? baseDamage * 2 : baseDamage;
+        if (eWeak > 0)
+            finalDamage = (int) (finalDamage * 1.3); // 弱点ねらい
 
         enemy.setHp(Math.max(0, enemy.getHp() - finalDamage));
         if (!isSkill)
@@ -1137,17 +1157,20 @@ public BattleGame() {
         if (isSkill) {
             triggerFlashEffect(Color.MAGENTA);
             shakeScreen(9);
-            logTextArea.append(t("✨【SKILL】 ", "✨ [SKILL] ") + pn() + t(" の大魔法が炸裂！ ", "'s great magic explodes! ") + enemy.getName() + t(" に ", " takes ") + finalDamage
+            logTextArea.append(t("✨【SKILL】 ", "✨ [SKILL] ") + pn() + t(" の大魔法が炸裂！ ", "'s great magic explodes! ")
+                    + enemy.getName() + t(" に ", " takes ") + finalDamage
                     + t(" のダメージ！\n", " damage!\n"));
         } else if (isCritical) {
             triggerFlashEffect(Color.YELLOW);
             shakeScreen(7);
-            logTextArea.append(t("💥 【CRITICAL】 ", "💥 [CRITICAL] ") + pn() + t(" の会心の一撃！ ", "'s critical hit! ") + enemy.getName() + t(" に ", " takes ") + finalDamage
+            logTextArea.append(t("💥 【CRITICAL】 ", "💥 [CRITICAL] ") + pn() + t(" の会心の一撃！ ", "'s critical hit! ")
+                    + enemy.getName() + t(" に ", " takes ") + finalDamage
                     + t(" のダメージ！\n", " damage!\n"));
             comboCount++;
         } else {
             logTextArea.append(
-                    "⚔️ " + pn() + t(" の攻撃！ ", " attacks! ") + enemy.getName() + t(" に ", " takes ") + finalDamage + t(" のダメージを与えた！\n", " damage!\n"));
+                    "⚔️ " + pn() + t(" の攻撃！ ", " attacks! ") + enemy.getName() + t(" に ", " takes ") + finalDamage
+                            + t(" のダメージを与えた！\n", " damage!\n"));
             comboCount++;
         }
         if (comboCount > maxComboThisRun)
@@ -1173,7 +1196,7 @@ public BattleGame() {
     }
 
     private void useHealItem() {
-        if (isGameOverState)
+        if (isGameOverState || turnLocked)
             return;
         if (skipIfStunned())
             return;
@@ -1186,6 +1209,7 @@ public BattleGame() {
             return;
         }
 
+        turnLocked = partyMode();
         playSE("hp.wav");
         itemUsesLeft--;
         healButton.setText(t("💚 回復 (残り: ", "💚 Heal (left: ") + itemUsesLeft + ")");
@@ -1194,7 +1218,8 @@ public BattleGame() {
         player.setHp(Math.min(player.getMaxHp(), player.getHp() + 100));
         int healedAmount = player.getHp() - previousHp;
 
-        logTextArea.append(t("💚 アイテムを使用！ ", "💚 Item used! ") + pn() + t(" のHPが ", " recovered ") + healedAmount + t(" 回復した！\n", " HP!\n"));
+        logTextArea.append(t("💚 アイテムを使用！ ", "💚 Item used! ") + pn() + t(" のHPが ", " recovered ") + healedAmount
+                + t(" 回復した！\n", " HP!\n"));
 
         playerDamageLabel.setForeground(new Color(34, 139, 34));
         showDamageText(playerDamageLabel, "+" + healedAmount);
@@ -1212,60 +1237,84 @@ public BattleGame() {
 
     // 敵を倒したときの処理（ごほうび・レベルアップ・ステージクリア表示）
     private void onEnemyDefeated() {
-            logTextArea.append("\n★━━━━━━━━━━━━━━━━━━━━★\n");
-            logTextArea.append("★ " + enemy.getName() + t(" を完全に見事に倒した！\n", " was completely defeated!\n"));
-            logTextArea.append("★━━━━━━━━━━━━━━━━━━━━★\n\n");
-            playerWins++;
+        logTextArea.append("\n★━━━━━━━━━━━━━━━━━━━━★\n");
+        logTextArea.append("★ " + enemy.getName() + t(" を完全に見事に倒した！\n", " was completely defeated!\n"));
+        logTextArea.append("★━━━━━━━━━━━━━━━━━━━━★\n\n");
+        playerWins++;
 
-            int droppedGold = (int) ((50 + (enemyCount * 30)) * GameProgress.goldMul() * (1.0 + 0.5 * GameProgress.getNgPlus()));
-            playerGold += droppedGold;
+        int droppedGold = (int) ((50 + (enemyCount * 30)) * GameProgress.goldMul()
+                * (1.0 + 0.5 * GameProgress.getNgPlus()));
+        playerGold += droppedGold;
 
-            goldAnimLabel.setText("💰 +" + droppedGold + " Gold!");
-            Timer goldFadeTimer = new Timer(1500, ev -> {
-                goldAnimLabel.setText("");
-                updateDisplay();
-            });
-            goldFadeTimer.setRepeats(false);
-            goldFadeTimer.start();
+        goldAnimLabel.setText("💰 +" + droppedGold + " Gold!");
+        Timer goldFadeTimer = new Timer(1500, ev -> {
+            goldAnimLabel.setText("");
+            updateDisplay();
+        });
+        goldFadeTimer.setRepeats(false);
+        goldFadeTimer.start();
 
-            logTextArea.append("💰 " + droppedGold + t(" ゴールドを獲得した！\n", " gold obtained!\n"));
+        logTextArea.append("💰 " + droppedGold + t(" ゴールドを獲得した！\n", " gold obtained!\n"));
 
-            player.levelUp();
+        player.levelUp();
 
-            if (currentSelectedType.equals("hero"))
-                heroLevel = player.getLevel();
-            else if (currentSelectedType.equals("wizard"))
-                wizardLevel = player.getLevel();
-            else if (currentSelectedType.equals("human"))
-                humanLevel = player.getLevel();
+        if (currentSelectedType.equals("hero"))
+            heroLevel = player.getLevel();
+        else if (currentSelectedType.equals("wizard"))
+            wizardLevel = player.getLevel();
+        else if (currentSelectedType.equals("human"))
+            humanLevel = player.getLevel();
 
-            logTextArea.append(t("✨✨【LEVEL UP】✨✨\n", "✨✨ [LEVEL UP] ✨✨\n") + pn() + t(" は レベル: ", " reached Level: ") + player.getLevel() + t(" に上がった！\n", "!\n"));
-            logTextArea.append(t("👉 (HP と 攻撃力 が大幅にアップしました！)\n\n", "👉 (HP and ATK increased greatly!)\n\n"));
+        logTextArea.append(t("✨✨【LEVEL UP】✨✨\n", "✨✨ [LEVEL UP] ✨✨\n") + pn() + t(" は レベル: ", " reached Level: ")
+                + player.getLevel() + t(" に上がった！\n", "!\n"));
+        logTextArea.append(t("👉 (HP と 攻撃力 が大幅にアップしました！)\n\n", "👉 (HP and ATK increased greatly!)\n\n"));
 
-            GameProgress.grantStatPoints(currentSelectedType, 2); // レベルアップで ステータスポイント +2
-            checkUnlockConditions();
-            autoSave(); // セーブ済みのデータなら、ステージクリアのたびに自動でセーブする
-            showGameClearOrEndScreen(true, t("🎉 STAGE CLEAR! 次のステージへ進むか、上のショップで強化しましょう！", "🎉 STAGE CLEAR! Go to the next stage, or power up at the shop above!") + clearRewards());
-            // クリア画面を見せてから、ステータスポイント → （ボスなら）結果画面 の順に出す
-            Timer postTimer = new Timer(800, ev -> {
-                showStatPointsDialog();
-                if (enemyCount >= 6) {
-                    showEndingDialog();
+        GameProgress.grantStatPoints(currentSelectedType, 2); // レベルアップで ステータスポイント +2
+        levelUpOthers();
+        checkUnlockConditions();
+        backToLeader();
+        updateDisplay();
+        autoSave(); // セーブ済みのデータなら、ステージクリアのたびに自動でセーブする
+        showGameClearOrEndScreen(true, t("🎉 STAGE CLEAR! 次のステージへ進みましょう！",
+                "🎉 STAGE CLEAR! Go to the next stage!") + clearRewards());
+        // クリア画面を見せてから、ステータスポイント → （ボスなら）結果画面 の順に出す
+        Timer postTimer = new Timer(800, ev -> {
+            if (partyMode()) { // 3人分のステータスポイント
+                for (int i = 0; i < party.size(); i++) {
+                    useActor(i);
+                    showStatPointsDialog();
+                    storeActor();
                 }
-            });
-            postTimer.setRepeats(false);
-            postTimer.start();
+                useActor(0);
+            } else {
+                showStatPointsDialog();
+            }
+            if (enemyCount >= 6) {
+                showEndingDialog();
+            }
+        });
+        postTimer.setRepeats(false);
+        postTimer.start();
     }
 
     private void executeEnemyTurn() {
         if (!enemy.isAlive() || isGameOverState)
             return;
+        if (partyMode() && !enemyPhase) { // まだ味方の番
+            nextPartyTurn();
+            return;
+        }
 
         // 1. 敵の状態異常（毒・やけど・気絶）
         if (tickEnemyStatus())
             return;
 
         enemyTurnCount++;
+        if (partyMode() && !enemyCharging && (enemyCount == 3 || enemyCount >= 6) && Math.random() < 0.25) {
+            areaAttack();
+            endEnemyTurn();
+            return;
+        }
         double enemyHpPercent = (double) enemy.getHp() / enemy.getMaxHp();
         boolean isFinal = enemyCount >= 6;
 
@@ -1293,18 +1342,21 @@ public BattleGame() {
         if (enemyCharging) {
             enemyCharging = false;
             mult = isFinal ? 2.4 : 2.0;
-            logTextArea.append(t("💥 【POWER STRIKE】 ", "💥 [POWER STRIKE] ") + enemy.getName() + t(" の渾身の一撃！\n", " unleashes an all-out blow!\n"));
+            logTextArea.append(t("💥 【POWER STRIKE】 ", "💥 [POWER STRIKE] ") + enemy.getName()
+                    + t(" の渾身の一撃！\n", " unleashes an all-out blow!\n"));
         } else if (chargeInterval > 0 && enemyTurnCount % chargeInterval == 0) {
             enemyCharging = true;
             triggerFlashEffect(Color.ORANGE);
-            logTextArea.append(t("⚠ ", "⚠ ") + enemy.getName() + t(" は力を溜めている…！ 次のターンは 防御(D) しよう！\n", " is gathering power...! Defend (D) next turn!\n"));
+            logTextArea.append(t("⚠ ", "⚠ ") + enemy.getName()
+                    + t(" は力を溜めている…！ 次のターンは 防御(D) しよう！\n", " is gathering power...! Defend (D) next turn!\n"));
             endEnemyTurn();
             return;
         }
 
         if (isEnemyEnraged) {
             triggerFlashEffect(Color.RED);
-            logTextArea.append(t("🔥 【RAGE MODE】 ", "🔥 [RAGE MODE] ") + enemy.getName() + t(" の攻撃力が1.5倍に暴走中！\n", "'s ATK is raging at 1.5x!\n"));
+            logTextArea.append(t("🔥 【RAGE MODE】 ", "🔥 [RAGE MODE] ") + enemy.getName()
+                    + t(" の攻撃力が1.5倍に暴走中！\n", "'s ATK is raging at 1.5x!\n"));
         }
         int baseAtk = isEnemyEnraged ? (int) (originalAtk * 1.5) : originalAtk;
 
@@ -1315,7 +1367,8 @@ public BattleGame() {
         boolean lifeStealAttack = Math.random() < 0.30 && !shieldBreakerAttack;
 
         if (shieldBreakerAttack) {
-            logTextArea.append(t("💥 【SHIELD BREAKER】 ", "💥 [SHIELD BREAKER] ") + enemy.getName() + t(" がガードを貫通する一撃を放った！\n", " unleashes a guard-piercing blow!\n"));
+            logTextArea.append(t("💥 【SHIELD BREAKER】 ", "💥 [SHIELD BREAKER] ") + enemy.getName()
+                    + t(" がガードを貫通する一撃を放った！\n", " unleashes a guard-piercing blow!\n"));
             playerGuarding = false;
         }
 
@@ -1324,7 +1377,8 @@ public BattleGame() {
         if (enemyCount == 4 && mult == 1.0 && Math.random() < 0.30) {
             hits = 2;
             mult = 0.65;
-            logTextArea.append(t("🦁 【DOUBLE STRIKE】 ", "🦁 [DOUBLE STRIKE] ") + enemy.getName() + t(" の2連続攻撃！\n", " attacks twice!\n"));
+            logTextArea.append(t("🦁 【DOUBLE STRIKE】 ", "🦁 [DOUBLE STRIKE] ") + enemy.getName()
+                    + t(" の2連続攻撃！\n", " attacks twice!\n"));
         }
 
         int totalTaken = 0;
@@ -1334,6 +1388,10 @@ public BattleGame() {
             int oldHp = player.getHp();
             String res = enemy.attack(player, playerGuarding);
             int taken = Math.max(0, oldHp - player.getHp());
+            if (taken > 0 && guardWall) { // ガードウォール: ダメージ半分
+                player.setHp(player.getHp() + taken / 2);
+                taken -= taken / 2;
+            }
             if (taken > 0 && armorCount > 0) {
                 int refund = (int) (taken * Math.min(0.40, armorCount * 0.08));
                 if (refund > 0) {
@@ -1348,13 +1406,15 @@ public BattleGame() {
         enemy.setAtk(originalAtk);
 
         if (armorAbsorbed > 0) {
-            logTextArea.append(t("🛡️ 鎧がダメージを ", "🛡️ Your armor absorbed ") + armorAbsorbed + t(" 軽減した！\n", " damage!\n"));
+            logTextArea.append(
+                    t("🛡️ 鎧がダメージを ", "🛡️ Your armor absorbed ") + armorAbsorbed + t(" 軽減した！\n", " damage!\n"));
         }
 
         if (lifeStealAttack && totalTaken > 0) {
             int healAmount = (int) (totalTaken * 0.4);
             enemy.setHp(Math.min(enemy.getMaxHp(), enemy.getHp() + healAmount));
-            logTextArea.append(t("🧛 【LIFE STEAL】 ", "🧛 [LIFE STEAL] ") + enemy.getName() + t(" はプレイヤーのHPを吸収した！ (敵 HP +", " absorbed the player's HP! (Enemy HP +") + healAmount + ")\n");
+            logTextArea.append(t("🧛 【LIFE STEAL】 ", "🧛 [LIFE STEAL] ") + enemy.getName()
+                    + t(" はプレイヤーのHPを吸収した！ (敵 HP +", " absorbed the player's HP! (Enemy HP +") + healAmount + ")\n");
             enemyDamageLabel.setForeground(new Color(34, 139, 34));
             showDamageText(enemyDamageLabel, "+" + healAmount);
         }
@@ -1378,6 +1438,10 @@ public BattleGame() {
 
     // 敵のターンの最後: プレイヤーの状態異常ダメージ・効果の残りターン・勝敗チェック
     private void endEnemyTurn() {
+        if (partyMode()) {
+            endPartyRound();
+            return;
+        }
         tickPlayerStatus();
         if (pAtkUp > 0)
             pAtkUp--;
@@ -1390,7 +1454,8 @@ public BattleGame() {
 
         if (!player.isAlive()) {
             // 負けたら、そのままゲームオーバー（human が自動で参戦する仕組みは削除）
-            showGameClearOrEndScreen(false, t("💀 GAME OVER... 敗北しました。タイトルに戻ってレベルを確認しましょう。", "💀 GAME OVER... You were defeated. Return to the title and check your level."));
+            showGameClearOrEndScreen(false, t("💀 GAME OVER... 敗北しました。タイトルに戻ってレベルを確認しましょう。",
+                    "💀 GAME OVER... You were defeated. Return to the title and check your level."));
         }
     }
 
@@ -1401,13 +1466,15 @@ public BattleGame() {
             int d = Math.max(3, enemy.getMaxHp() / 25);
             dmg += d;
             ePoison--;
-            logTextArea.append(t("☠ ", "☠ ") + enemy.getName() + t(" は毒で ", " takes ") + d + t(" ダメージ！\n", " poison damage!\n"));
+            logTextArea.append(
+                    t("☠ ", "☠ ") + enemy.getName() + t(" は毒で ", " takes ") + d + t(" ダメージ！\n", " poison damage!\n"));
         }
         if (eBurn > 0) {
             int d = Math.max(4, enemy.getMaxHp() / 20);
             dmg += d;
             eBurn--;
-            logTextArea.append(t("🔥 ", "🔥 ") + enemy.getName() + t(" はやけどで ", " takes ") + d + t(" ダメージ！\n", " burn damage!\n"));
+            logTextArea.append(
+                    t("🔥 ", "🔥 ") + enemy.getName() + t(" はやけどで ", " takes ") + d + t(" ダメージ！\n", " burn damage!\n"));
         }
         if (dmg > 0) {
             enemy.setHp(Math.max(0, enemy.getHp() - dmg));
@@ -1423,7 +1490,8 @@ public BattleGame() {
         if (eStun > 0) {
             eStun--;
             enemyCharging = false;
-            logTextArea.append(t("😵 ", "😵 ") + enemy.getName() + t(" は気絶していて動けない！\n", " is stunned and cannot move!\n"));
+            logTextArea
+                    .append(t("😵 ", "😵 ") + enemy.getName() + t(" は気絶していて動けない！\n", " is stunned and cannot move!\n"));
             endEnemyTurn();
             return true;
         }
@@ -1458,25 +1526,33 @@ public BattleGame() {
         double r = Math.random();
         switch (enemyCount) {
             case 1: // スライム: 毒 12%
-                if (r < 0.12) inflictPlayer("poison");
+                if (r < 0.12)
+                    inflictPlayer("poison");
                 break;
             case 2: // ゴブリン: 毒 35%
-                if (r < 0.35) inflictPlayer("poison");
+                if (r < 0.35)
+                    inflictPlayer("poison");
                 break;
             case 3: // オークキング: 弱体化 20% / 渾身の一撃のとき気絶 30%
-                if (heavy && r < 0.30) inflictPlayer("stun");
-                else if (r < 0.20) inflictPlayer("weak");
+                if (heavy && r < 0.30)
+                    inflictPlayer("stun");
+                else if (r < 0.20)
+                    inflictPlayer("weak");
                 break;
             case 4: // ライオン: 毒(出血) 25%
-                if (r < 0.25) inflictPlayer("poison");
+                if (r < 0.25)
+                    inflictPlayer("poison");
                 break;
             case 5: // ゴブリン(火矢): やけど 35%
-                if (r < 0.35) inflictPlayer("burn");
+                if (r < 0.35)
+                    inflictPlayer("burn");
                 break;
             default: // 魔王: 第1形態 弱体化 20% / 第2形態 やけど 25%、気絶 15%
                 if (bossPhase2) {
-                    if (r < 0.15) inflictPlayer("stun");
-                    else if (r < 0.40) inflictPlayer("burn");
+                    if (r < 0.15)
+                        inflictPlayer("stun");
+                    else if (r < 0.40)
+                        inflictPlayer("burn");
                 } else if (r < 0.20) {
                     inflictPlayer("weak");
                 }
@@ -1496,11 +1572,13 @@ public BattleGame() {
                 break;
             case "stun":
                 pStun = 1;
-                logTextArea.append(t("😵 ", "😵 ") + pn() + t(" は気絶した！次のターンは動けない！\n", " was stunned! Cannot act next turn!\n"));
+                logTextArea.append(
+                        t("😵 ", "😵 ") + pn() + t(" は気絶した！次のターンは動けない！\n", " was stunned! Cannot act next turn!\n"));
                 break;
             default:
                 pAtkDown = 3;
-                logTextArea.append(t("⬇ ", "⬇ ") + pn() + t(" は弱体化した！攻撃力ダウン(3ターン)\n", " was weakened! ATK down (3 turns)\n"));
+                logTextArea.append(
+                        t("⬇ ", "⬇ ") + pn() + t(" は弱体化した！攻撃力ダウン(3ターン)\n", " was weakened! ATK down (3 turns)\n"));
                 break;
         }
     }
@@ -1511,6 +1589,7 @@ public BattleGame() {
             return false;
         }
         pStun--;
+        turnLocked = partyMode();
         logTextArea.append(t("😵 ", "😵 ") + pn() + t(" は気絶していて動けない！\n", " is stunned and cannot move!\n"));
         isAttacking = true;
         Timer tm = new Timer(600, ev -> {
@@ -1557,23 +1636,35 @@ public BattleGame() {
         }
         sb.append("]");
         String me = "";
-        if (pPoison > 0) me += " ☠" + pPoison;
-        if (pBurn > 0) me += " 🔥" + pBurn;
-        if (pStun > 0) me += " 😵";
-        if (pAtkDown > 0) me += " ⬇ATK" + pAtkDown;
-        if (pAtkUp > 0) me += " ⬆ATK" + pAtkUp;
+        if (pPoison > 0)
+            me += " ☠" + pPoison;
+        if (pBurn > 0)
+            me += " 🔥" + pBurn;
+        if (pStun > 0)
+            me += " 😵";
+        if (pAtkDown > 0)
+            me += " ⬇ATK" + pAtkDown;
+        if (pAtkUp > 0)
+            me += " ⬆ATK" + pAtkUp;
         String foe = "";
-        if (ePoison > 0) foe += " ☠" + ePoison;
-        if (eBurn > 0) foe += " 🔥" + eBurn;
-        if (eStun > 0) foe += " 😵";
-        if (enemyCharging) foe += " ⚠" + t("溜め中", "CHARGING");
-        if (!me.isEmpty()) sb.append("  ").append(t("自分:", "You:")).append(me);
-        if (!foe.isEmpty()) sb.append("  ").append(t("敵:", "Enemy:")).append(foe);
+        if (ePoison > 0)
+            foe += " ☠" + ePoison;
+        if (eBurn > 0)
+            foe += " 🔥" + eBurn;
+        if (eStun > 0)
+            foe += " 😵";
+        if (enemyCharging)
+            foe += " ⚠" + t("溜め中", "CHARGING");
+        if (!me.isEmpty())
+            sb.append("  ").append(t("自分:", "You:")).append(me);
+        if (!foe.isEmpty())
+            sb.append("  ").append(t("敵:", "Enemy:")).append(foe);
         return sb.toString();
     }
 
     private void showGameClearOrEndScreen(boolean isWin, String message) {
         isGameOverState = true;
+        setShopEnabled(false);
         if (!isWin) {
             message = message + recordRun(false); // ゲームオーバー / 逃げたときもスコアを記録
         }
@@ -1587,6 +1678,7 @@ public BattleGame() {
         runButton.setVisible(false);
 
         if (isWin) {
+            switchBGM("game win.wav");
             triggerFlashEffect(Color.YELLOW);
             bigGameClearButton.setVisible(true);
             if (enemyCount < 6) {
@@ -1595,15 +1687,25 @@ public BattleGame() {
                 restartButton.setVisible(true);
             }
         } else {
+            switchBGM("game lose.wav");
             triggerFlashEffect(Color.BLACK);
             bigGameOverButton.setVisible(true);
             restartButton.setVisible(true);
         }
     }
 
+    // ショップはプレイ中だけ使える
+    private void setShopEnabled(boolean on) {
+        buyPotionButton.setEnabled(on);
+        buySwordButton.setEnabled(on);
+        buyArmorButton.setEnabled(on);
+        buyItemButton.setEnabled(on);
+    }
+
     private void goToNextStage() {
         enemyCount++;
         isGameOverState = false;
+        setShopEnabled(true);
         nextStageButton.setVisible(false);
         bigGameClearButton.setVisible(false);
 
@@ -1626,12 +1728,19 @@ public BattleGame() {
         if (enemyCount >= 6) {
             player.setHp(player.getMaxHp());
             player.setMp(100);
+            for (Member m : party) {
+                m.p.setHp(m.p.getMaxHp());
+                m.p.setMp(100);
+            }
             logTextArea.append(t("🔥 最終ボス戦！ HP と MP が全回復した！\n", "🔥 Final boss battle! HP and MP fully restored!\n"));
         }
 
+        backToLeader();
+        joinNewMembers();
         spawnEnemy();
         updateDisplay();
-        logTextArea.append(t("\n⚔--- ステージ ", "\n⚔--- Stage ") + enemyCount + t(" 開始！ ---\n", " start! ---\n") + stageIntro(enemyCount));
+        logTextArea.append(t("\n⚔--- ステージ ", "\n⚔--- Stage ") + enemyCount + t(" 開始！ ---\n", " start! ---\n")
+                + stageIntro(enemyCount));
         requestFocusInWindow();
         if (enemyCount >= 6) {
             showBossIntro(); // 最終ボスの登場シーン
@@ -1642,6 +1751,7 @@ public BattleGame() {
         enemyCount = 1;
         currentSaveId = 0;
         isGameOverState = false;
+        setShopEnabled(true);
         playerGold = 0;
         attackBuffCount = 0;
         armorCount = 0;
@@ -1667,44 +1777,49 @@ public BattleGame() {
         this.requestFocusInWindow();
     }
 
- private void saveButton() {
-    try {
-        int playerNo;
-        int level;
+    private void saveButton() {
+        try {
+            backToLeader();
+            updateDisplay();
+            int playerNo;
+            int level;
 
-        if ("hero".equals(currentSelectedType)) {
-            playerNo = 1;
-            level = heroLevel;
-        } else if ("wizard".equals(currentSelectedType)) {
-            playerNo = 2;
-            level = wizardLevel;
-        } else {
-            playerNo = 3;
-            level = humanLevel;
-        }
-
-        java.sql.Timestamp currentDate = new java.sql.Timestamp(System.currentTimeMillis());
-
-        int savedId = GameSaveManager.saveGameData(currentSaveId, playerNo, level, currentDate, playerGold);
-
-        if (savedId > 0) {
-            currentSaveId = savedId;
-            String itemError = GameSaveManager.saveItemBox(savedId, itemBoxToNumbers(), currentDate);
-            if (itemError == null) {
-                JOptionPane.showMessageDialog(this, t("ほぞんしました (セーブID: ", "Saved (Save ID: ") + savedId + t(")\nアイテムも保存しました。", ")\nItems were saved too."));
+            if ("hero".equals(currentSelectedType)) {
+                playerNo = 1;
+                level = heroLevel;
+            } else if ("wizard".equals(currentSelectedType)) {
+                playerNo = 2;
+                level = wizardLevel;
             } else {
-                JOptionPane.showMessageDialog(this,
-                        t("ほぞんしました (セーブID: ", "Saved (Save ID: ") + savedId + t(")\nただし、アイテムの保存に失敗しました。\n", ")\nHowever, saving the items failed.\n") + itemError);
+                playerNo = 3;
+                level = humanLevel;
             }
-        } else {
-            JOptionPane.showMessageDialog(this, t("セーブに失敗しました", "Save failed"));
-        }
-    } catch (Exception ex) {
-        ex.printStackTrace();
-        JOptionPane.showMessageDialog(this, t("セーブエラー: ", "Save error: ") + ex.getMessage());
-    }
-}
 
+            java.sql.Timestamp currentDate = new java.sql.Timestamp(System.currentTimeMillis());
+
+            int savedId = GameSaveManager.saveGameData(currentSaveId, playerNo, level, currentDate, playerGold);
+
+            if (savedId > 0) {
+                currentSaveId = savedId;
+                savePartyLevels(savedId);
+                String itemError = GameSaveManager.saveItemBox(savedId, itemBoxToNumbers(), currentDate);
+                if (itemError == null) {
+                    JOptionPane.showMessageDialog(this, t("ほぞんしました (セーブID: ", "Saved (Save ID: ") + savedId
+                            + t(")\nアイテムも保存しました。", ")\nItems were saved too."));
+                } else {
+                    JOptionPane.showMessageDialog(this,
+                            t("ほぞんしました (セーブID: ", "Saved (Save ID: ") + savedId
+                                    + t(")\nただし、アイテムの保存に失敗しました。\n", ")\nHowever, saving the items failed.\n")
+                                    + itemError);
+                }
+            } else {
+                JOptionPane.showMessageDialog(this, t("セーブに失敗しました", "Save failed"));
+            }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, t("セーブエラー: ", "Save error: ") + ex.getMessage());
+        }
+    }
 
     private void triggerFlashEffect(Color color) {
         JPanel flashPanel = new JPanel();
@@ -1734,6 +1849,7 @@ public BattleGame() {
 
         if (needToChooseCharacter)
             choicePlayer();
+        buildParty();
         spawnEnemy();
         updateDisplay();
         logTextArea.setText("");
@@ -1745,6 +1861,7 @@ public BattleGame() {
     private void updateDisplay() {
         if (player == null || enemy == null)
             return;
+        updatePartyInfo();
 
         playerHpBar.setMaximum(player.getMaxHp());
         playerHpBar.setValue(player.getHp());
@@ -1801,8 +1918,8 @@ public BattleGame() {
                 } else {
                     int w = new ImageIcon(scaled).getIconWidth();
                     int h = new ImageIcon(scaled).getIconHeight();
-                    java.awt.image.BufferedImage dark =
-                            new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    java.awt.image.BufferedImage dark = new java.awt.image.BufferedImage(w, h,
+                            java.awt.image.BufferedImage.TYPE_INT_ARGB);
                     Graphics2D g2 = dark.createGraphics();
                     g2.drawImage(scaled, 0, 0, null);
                     g2.setComposite(AlphaComposite.SrcAtop);
@@ -1829,8 +1946,10 @@ public BattleGame() {
 
     private void choicePlayer() {
         String option1 = t("ゆうしゃ (Lv.", "Hero (Lv.") + heroLevel + t(") [開放済み]", ") [Unlocked]");
-        String option2 = isWizardUnlocked ? "wizard (Lv." + wizardLevel + t(") [開放済み]", ") [Unlocked]") : t("🔒 wizard (ゆうしゃLv.3で開放)", "🔒 Wizard (unlocks at Hero Lv.3)");
-        String option3 = isHumanUnlocked ? "human (Lv." + humanLevel + t(") [開放済み]", ") [Unlocked]") : t("🔒 human (wizardLv.4で開放)", "🔒 Human (unlocks at Wizard Lv.4)");
+        String option2 = isWizardUnlocked ? "wizard (Lv." + wizardLevel + t(") [開放済み]", ") [Unlocked]")
+                : t("🔒 wizard (ゆうしゃLv.3で開放)", "🔒 Wizard (unlocks at Hero Lv.3)");
+        String option3 = isHumanUnlocked ? "human (Lv." + humanLevel + t(") [開放済み]", ") [Unlocked]")
+                : t("🔒 human (wizardLv.4で開放)", "🔒 Human (unlocks at Wizard Lv.4)");
 
         while (true) {
             // キャラクターの名前だけでなく、ゲームの中のキャラクターの絵も表示する
@@ -1852,7 +1971,10 @@ public BattleGame() {
                     currentSelectedType = "wizard";
                     break;
                 } else {
-                    JOptionPane.showMessageDialog(this, t("❌ wizardはまだロックされています！\nゆうしゃのレベルを3以上にしてください。", "❌ Wizard is still locked!\nRaise the Hero to Level 3 or higher."), t("ロック中", "Locked"),
+                    JOptionPane.showMessageDialog(this,
+                            t("❌ wizardはまだロックされています！\nゆうしゃのレベルを3以上にしてください。",
+                                    "❌ Wizard is still locked!\nRaise the Hero to Level 3 or higher."),
+                            t("ロック中", "Locked"),
                             JOptionPane.ERROR_MESSAGE);
                 }
             } else if (choice == 2) {
@@ -1864,7 +1986,10 @@ public BattleGame() {
                     currentSelectedType = "human";
                     break;
                 } else {
-                    JOptionPane.showMessageDialog(this, t("❌ humanはまだロックされています！\nwizardのレベルを4以上にしてください。", "❌ Human is still locked!\nRaise the Wizard to Level 4 or higher."), t("ロック中", "Locked"),
+                    JOptionPane.showMessageDialog(this,
+                            t("❌ humanはまだロックされています！\nwizardのレベルを4以上にしてください。",
+                                    "❌ Human is still locked!\nRaise the Wizard to Level 4 or higher."),
+                            t("ロック中", "Locked"),
                             JOptionPane.ERROR_MESSAGE);
                 }
             }
@@ -1880,14 +2005,14 @@ public BattleGame() {
             System.out.println("Player image load failed!");
         }
     }
-      private void switchBGM(String fileName) {
-      if (bgmClip != null && bgmClip.isRunning()) {
-        bgmClip.stop();
-        bgmClip.close();
-    }
-    playBGM(fileName);
-}
 
+    private void switchBGM(String fileName) {
+        if (bgmClip != null && bgmClip.isRunning()) {
+            bgmClip.stop();
+            bgmClip.close();
+        }
+        playBGM(fileName);
+    }
 
     private void spawnEnemy() {
         resetBattleState();
@@ -1903,43 +2028,46 @@ public BattleGame() {
         double levelMultiplier = (1.0 + (currentMaxLevel - 1) * 0.15) * enemyScale();
 
         if (enemyCount == 1) {
-            int hp = (int) (150 * levelMultiplier);
+            int hp = (int) (150 * levelMultiplier * difficultyHpMul());
             int atk = (int) (18 * levelMultiplier);
             enemy = new Enemy(t("スライム (Lv.", "Slime (Lv.") + currentMaxLevel + ")", hp, atk, 25, 20, "smile enamy.png");
             setBackgroundImage("fristbackgroud.png");
             switchBGM("backgroundmusic.wav");
 
         } else if (enemyCount == 2) {
-            int hp = (int) (300 * levelMultiplier);
+            int hp = (int) (300 * levelMultiplier * difficultyHpMul());
             int atk = (int) (28 * levelMultiplier);
-            enemy = new Enemy(t("ゴブリン (Lv.", "Goblin (Lv.") + currentMaxLevel + ")", hp, atk, 25, 20, "dargon enamy.png");
+            enemy = new Enemy(t("ゴブリン (Lv.", "Goblin (Lv.") + currentMaxLevel + ")", hp, atk, 25, 20,
+                    "dargon enamy.png");
             setBackgroundImage("second backgroud.png");
             switchBGM("background music2.wav");
         } else if (enemyCount == 3) {
-            int hp = (int) (500 * levelMultiplier);
+            int hp = (int) (500 * levelMultiplier * difficultyHpMul());
             int atk = (int) (42 * levelMultiplier);
-            enemy = new Enemy(t("オークキング (Lv.", "Orc King (Lv.") + currentMaxLevel + ")", hp, atk, 25, 20, "Demon enamy.png");
+            enemy = new Enemy(t("オークキング (Lv.", "Orc King (Lv.") + currentMaxLevel + ")", hp, atk, 25, 20,
+                    "Demon enamy.png");
             setBackgroundImage("backgroundthree.png");
+            switchBGM("background music2.wav");
         } else if (enemyCount == 4) {
             // ★ 追加の敵その1: Lion（オークキングの次）
-            int hp = (int) (700 * levelMultiplier);
+            int hp = (int) (700 * levelMultiplier * difficultyHpMul());
             int atk = (int) (50 * levelMultiplier);
             enemy = new Enemy("Lion (Lv." + currentMaxLevel + ")", hp, atk, 25, 20, "lion.png");
             setBackgroundIcon(makeStageBackground(4)); // 夕焼けのサバンナ
+            switchBGM("background music2.wav");
         } else if (enemyCount == 5) {
             // ★ 追加の敵その2: Goblin（ドラゴンの1つ前）
-            int hp = (int) (850 * levelMultiplier);
+            int hp = (int) (850 * levelMultiplier * difficultyHpMul());
             int atk = (int) (58 * levelMultiplier);
             enemy = new Enemy("Goblin (Lv." + currentMaxLevel + ")", hp, atk, 25, 20, "gobling.png");
             setBackgroundIcon(makeStageBackground(5)); // 火山
-        } else {
-            // 最終ボス: プレイヤーの強さに合わせて決める（レベルが高くても低くても「強いけど倒せる」）
-            //   HP  = プレイヤーの攻撃力 × 9.45 （最低 1200）  ← 9.45 を変えると強さが変わる（大きいほど強い）
-            //   ATK = プレイヤーの最大HP × 0.0945 （最低 54） ← 0.0945 を変えると強さが変わる（大きいほど強い）
-            int hp = Math.max(1200, (int) (player.getAtk() * 9.45));
-            int atk = (int) (Math.max(54, (int) (player.getMaxHp() * 0.0945)) * GameProgress.enemyMul() * (1.0 + 0.15 * GameProgress.getNgPlus()));
-            enemy = new Enemy(t("魔王 (BOSS - FINAL FORM)", "Demon King (BOSS - FINAL FORM)"), hp, atk, 25, 20, "dargon.png");
-            bossCanBeDefeated = Math.random() < BOSS_CLEAR_CHANCE * GameProgress.bossChanceMul(); // この戦いで倒せるかどうか（2%）
+            switchBGM("background music2.wav");
+      } else {
+            int hp = (int) (Math.max(1800, (int) (player.getAtk() * 13.5)) * difficultyHpMul());
+            int atk = (int) (Math.max(65, (int) (player.getMaxHp() * 0.11)) * GameProgress.enemyMul()
+                    * (1.0 + 0.15 * GameProgress.getNgPlus()));
+            enemy = new Enemy(t("魔王 (BOSS - FINAL FORM)", "Demon King (BOSS - FINAL FORM)"), hp, atk, 25, 20,
+                    "dargon.png");
             setBackgroundImage("final backgroud.png");
             switchBGM("backgroud music 3.wav");
         }
@@ -2047,19 +2175,30 @@ public BattleGame() {
         while (true) {
             List<String> ids = new ArrayList<>();
             List<String> labels = new ArrayList<>();
-            ids.add("lang");    labels.add("言語 / Language");
-            ids.add("diff");    labels.add(t("難易度", "Difficulty"));
-            ids.add("stat");    labels.add(t("⭐ ステータスポイント", "⭐ Stat Points"));
-            ids.add("map");     labels.add(t("🗺 ステージマップ", "🗺 Stage Map"));
-            ids.add("story");   labels.add(t("📖 ものがたり", "📖 Story"));
-            ids.add("rank");    labels.add(t("🏆 ランキング", "🏆 Ranking"));
-            ids.add("ach");     labels.add(t("🎖 実績", "🎖 Achievements"));
-            ids.add("howto");   labels.add(t("📢 遊び方", "📢 How to Play"));
-            ids.add("delsave"); labels.add(t("セーブデータを削除", "Delete Save Data"));
+            ids.add("lang");
+            labels.add("言語 / Language");
+            ids.add("diff");
+            labels.add(t("難易度", "Difficulty"));
+            ids.add("stat");
+            labels.add(t("⭐ ステータスポイント", "⭐ Stat Points"));
+            ids.add("map");
+            labels.add(t("🗺 ステージマップ", "🗺 Stage Map"));
+            ids.add("story");
+            labels.add(t("📖 ものがたり", "📖 Story"));
+            ids.add("rank");
+            labels.add(t("🏆 ランキング", "🏆 Ranking"));
+            ids.add("ach");
+            labels.add(t("🎖 実績", "🎖 Achievements"));
+            ids.add("howto");
+            labels.add(t("📢 遊び方", "📢 How to Play"));
+            ids.add("delsave");
+            labels.add(t("セーブデータを削除", "Delete Save Data"));
             if (inGame) {
-                ids.add("delitem"); labels.add(t("保存アイテムを削除", "Delete Saved Items"));
+                ids.add("delitem");
+                labels.add(t("保存アイテムを削除", "Delete Saved Items"));
             }
-            ids.add("delall");  labels.add(t("すべて削除", "Delete All"));
+            ids.add("delall");
+            labels.add(t("すべて削除", "Delete All"));
 
             Object sel = JOptionPane.showInputDialog(this,
                     t("設定を選んでください（キャンセルで閉じる）", "Choose a setting (Cancel to close)"),
@@ -2157,7 +2296,8 @@ public BattleGame() {
         if (player != null && enemy != null) {
             updateDisplay();
         } else if (statusLabel != null) {
-            statusLabel.setText(t("【操作】 SPACE : 攻撃 | S : スキル | D : 防御 | H : 回復 | I : アイテム| R : 逃げる", "[Controls] SPACE: Attack | S: Skill | D: Defend | H: Heal | I: Item | R: Run"));
+            statusLabel.setText(t("【操作】 SPACE : 攻撃 | S : スキル | D : 防御 | H : 回復 | I : アイテム| R : 逃げる",
+                    "[Controls] SPACE: Attack | S: Skill | D: Defend | H: Heal | I: Item | R: Run"));
         }
     }
 
@@ -2201,7 +2341,7 @@ public BattleGame() {
     }
 
     // スタート画面（背景の絵・タイトル・START / EXIT ボタン）を、言語に合わせて切り替える
-    //   日本語: 「スタート」「終了」 / English: 「START」「EXIT」
+    // 日本語: 「スタート」「終了」 / English: 「START」「EXIT」
     private void applyTitleLanguage() {
         if (titleStartBtnRef == null || titleExitBtnRef == null) {
             return;
@@ -2274,8 +2414,8 @@ public BattleGame() {
         final int h = 970;
         final boolean ja = !"en".equals(language);
 
-        java.awt.image.BufferedImage img =
-                new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
@@ -2304,18 +2444,18 @@ public BattleGame() {
         g.fillRect(0, 200, w, 540);
 
         // ゲームに出てくる敵とプレイヤーを、全員まとめて並べる（画像ファイルがあるものだけ描く）
-        //   drawFitted(g, ファイル名, x, y, はばの上限, たかさの上限)
-        //   敵（うしろ）
-        drawFitted(g, "dargon.png",        155, 245, 260, 260); // 魔王（最終ボス）
-        drawFitted(g, "smile enamy.png",     5, 275, 150, 150); // スライム
-        drawFitted(g, "Demon enamy.png",     5, 425, 150, 150); // オークキング
-        drawFitted(g, "dargon enamy.png",  415, 275, 150, 150); // ゴブリン
-        drawFitted(g, "lion.png",          415, 425, 150, 150); // Lion
-        drawFitted(g, "goblin.png",        210, 490, 150, 110); // Goblin
-        //   プレイヤー（まえ）
-        drawFitted(g, "hero.png",           10, 590, 175, 145); // ゆうしゃ
+        // drawFitted(g, ファイル名, x, y, はばの上限, たかさの上限)
+        // 敵（うしろ）
+        drawFitted(g, "dargon.png", 155, 245, 260, 260); // 魔王（最終ボス）
+        drawFitted(g, "smile enamy.png", 5, 275, 150, 150); // スライム
+        drawFitted(g, "Demon enamy.png", 5, 425, 150, 150); // オークキング
+        drawFitted(g, "dargon enamy.png", 415, 275, 150, 150); // ゴブリン
+        drawFitted(g, "lion.png", 415, 425, 150, 150); // Lion
+        drawFitted(g, "gobling.png", 210, 490, 150, 110); // Goblin
+        // プレイヤー（まえ）
+        drawFitted(g, "hero.png", 10, 590, 175, 145); // ゆうしゃ
         drawFitted(g, "wizard player.png", 197, 590, 175, 145); // wizard
-        drawFitted(g, "human.png",         385, 590, 175, 145); // human
+        drawFitted(g, "human.png", 385, 590, 175, 145); // human
 
         // タイトル
         String title = ja ? "本格RPG" : "BATTLE RPG";
@@ -2391,11 +2531,13 @@ public BattleGame() {
 
     // セーブデータ（レベル・ゴールド・アイテムすべて）を1つ削除
     private void deleteOneSaveFromSettings() {
-        int id = pickSaveId(t("削除するセーブデータを選んでください（アイテムも一緒に消えます）", "Choose the save to delete (its items are deleted too)"));
+        int id = pickSaveId(
+                t("削除するセーブデータを選んでください（アイテムも一緒に消えます）", "Choose the save to delete (its items are deleted too)"));
         if (id < 0) {
             return;
         }
-        if (!confirmDelete(t("セーブID ", "Save ") + id + t(" を削除しますか？\nこの操作は元に戻せません。", " - delete it?\nThis cannot be undone."))) {
+        if (!confirmDelete(
+                t("セーブID ", "Save ") + id + t(" を削除しますか？\nこの操作は元に戻せません。", " - delete it?\nThis cannot be undone."))) {
             return;
         }
 
@@ -2412,11 +2554,13 @@ public BattleGame() {
 
     // 保存されたアイテムだけを削除（レベル・ゴールドは残る）
     private void deleteSavedItemsFromSettings() {
-        int id = pickSaveId(t("アイテムを削除するセーブデータを選んでください（レベル・ゴールドは残ります）", "Choose the save whose items to delete (level and gold are kept)"));
+        int id = pickSaveId(t("アイテムを削除するセーブデータを選んでください（レベル・ゴールドは残ります）",
+                "Choose the save whose items to delete (level and gold are kept)"));
         if (id < 0) {
             return;
         }
-        if (!confirmDelete(t("セーブID ", "Save ") + id + t(" の保存アイテムを削除しますか？\nこの操作は元に戻せません。", " - delete its saved items?\nThis cannot be undone."))) {
+        if (!confirmDelete(t("セーブID ", "Save ") + id
+                + t(" の保存アイテムを削除しますか？\nこの操作は元に戻せません。", " - delete its saved items?\nThis cannot be undone."))) {
             return;
         }
 
@@ -2425,7 +2569,8 @@ public BattleGame() {
             if (id == currentSaveId) {
                 clearItemBoxInMemory(); // 今のゲームのアイテムボックスも空にする
             }
-            JOptionPane.showMessageDialog(this, t("セーブID ", "Save ") + id + t(" の保存アイテムを削除しました。", " - saved items deleted."));
+            JOptionPane.showMessageDialog(this,
+                    t("セーブID ", "Save ") + id + t(" の保存アイテムを削除しました。", " - saved items deleted."));
         } else {
             JOptionPane.showMessageDialog(this, t("削除に失敗しました。\n", "Delete failed.\n") + error);
         }
@@ -2433,7 +2578,8 @@ public BattleGame() {
 
     // すべてのセーブデータとアイテムを削除
     private void deleteAllSavesFromSettings() {
-        if (!confirmDelete(t("すべてのセーブデータとアイテムを削除しますか？\nこの操作は元に戻せません。", "Delete ALL save data and items?\nThis cannot be undone."))) {
+        if (!confirmDelete(t("すべてのセーブデータとアイテムを削除しますか？\nこの操作は元に戻せません。",
+                "Delete ALL save data and items?\nThis cannot be undone."))) {
             return;
         }
 
@@ -2455,8 +2601,17 @@ public BattleGame() {
         enemyTurnCount = 0;
         enemyCharging = false;
         bossPhase2 = false;
+        bossRevivedOnce = false;
         damageTakenThisStage = 0;
         clearExtra = "";
+        startPartyBattle();
+    }
+
+    // 難易度ごとの敵HP: かんたん = 70%、ふつう = 85%、むずかしい = そのまま
+    private double difficultyHpMul() {
+        int d = GameProgress.getDifficulty();
+        double party3 = 1.0 + 0.8 * Math.max(0, party.size() - 1); // 人数が多いほど敵のHPが増える
+        return (d == 0 ? 0.70 : (d == 1 ? 0.85 : 1.0)) * party3;
     }
 
     // 敵の強さの倍率（難易度 × NG+）
@@ -2489,7 +2644,8 @@ public BattleGame() {
     private String unlockAch(String id) {
         if (GameProgress.unlock(id)) {
             runAchievements.add(GameProgress.achName(id, "en".equals(language)));
-            return t("\n🎖 実績解除！ 【", "\n🎖 Achievement unlocked! [") + GameProgress.achName(id, "en".equals(language)) + t("】\n", "]\n");
+            return t("\n🎖 実績解除！ 【", "\n🎖 Achievement unlocked! [") + GameProgress.achName(id, "en".equals(language))
+                    + t("】\n", "]\n");
         }
         return "";
     }
@@ -2502,7 +2658,8 @@ public BattleGame() {
             sb.append(unlockAch("no_damage"));
         }
         if (player.getLevel() == 5) {
-            sb.append(t("\n🌟 レベル5！ スキルが進化: 使うと攻撃力アップ(3ターン)！\n", "\n🌟 Level 5! Skill evolved: using it also boosts ATK (3 turns)!\n"));
+            sb.append(t("\n🌟 レベル5！ スキルが進化: 使うと攻撃力アップ(3ターン)！\n",
+                    "\n🌟 Level 5! Skill evolved: using it also boosts ATK (3 turns)!\n"));
         }
         if (enemyCount >= 6) {
             sb.append(unlockAch("boss_clear"));
@@ -2515,15 +2672,16 @@ public BattleGame() {
             }
             sb.append(recordRun(true)); // スコアを記録（ボスを倒した）
             GameProgress.setNgPlus(ng + 1);
-            sb.append(t("🔁 NG+ ", "🔁 NG+ ")).append(ng + 1).append(t(" が解放！ 次の冒険は敵が強くなり、ゴールドも増える！\n", " unlocked! Enemies get tougher next run, and gold increases!\n"));
+            sb.append(t("🔁 NG+ ", "🔁 NG+ ")).append(ng + 1).append(t(" が解放！ 次の冒険は敵が強くなり、ゴールドも増える！\n",
+                    " unlocked! Enemies get tougher next run, and gold increases!\n"));
         }
         return sb.toString();
     }
 
     // 1回の冒険（ラン）が終わったときに、スコアを1回だけ記録する。
-    //   ボスを倒したとき / ゲームオーバー・逃げたとき。表示用の文字を返す。
+    // ボスを倒したとき / ゲームオーバー・逃げたとき。表示用の文字を返す。
     private boolean runRecorded = false;
-    private int lastRunScore = 0;                      // 直近のスコア（クリア画面用）
+    private int lastRunScore = 0; // 直近のスコア（クリア画面用）
     private long runStartMillis = System.currentTimeMillis(); // 冒険を始めた時間
     private final List<String> runAchievements = new ArrayList<>(); // この冒険で解除した実績
 
@@ -2544,11 +2702,13 @@ public BattleGame() {
     private void recordScore(int score) {
         final int playerNo = "hero".equals(currentSelectedType) ? 1 : ("wizard".equals(currentSelectedType) ? 2 : 3);
         final int level = player.getLevel();
-        String label = ("hero".equals(currentSelectedType) ? "Hero" : ("wizard".equals(currentSelectedType) ? "Wizard" : "Human"))
+        String label = ("hero".equals(currentSelectedType) ? "Hero"
+                : ("wizard".equals(currentSelectedType) ? "Wizard" : "Human"))
                 + " Lv" + level + " " + GameProgress.difficultyName(true);
         GameProgress.addLocalScore(score, label);
         // DBへの保存は、ゲームが止まらないように別スレッドで行う（テーブルが無くても失敗するだけ）
-        new Thread(() -> GameSaveManager.saveScore(playerNo, level, score, new java.sql.Timestamp(System.currentTimeMillis()))).start();
+        new Thread(() -> GameSaveManager.saveScore(playerNo, level, score,
+                new java.sql.Timestamp(System.currentTimeMillis()))).start();
     }
 
     // ステージの合間のランダムイベント（宝箱 / 泉 / 商人）
@@ -2560,8 +2720,10 @@ public BattleGame() {
         if (kind == 0) {
             String[] opts = { t("開ける", "Open it"), t("やめておく", "Leave it") };
             int c = JOptionPane.showOptionDialog(this,
-                    t("道ばたに宝箱がある…！ 開ける？ (罠かもしれない)", "A treasure chest sits by the road...! Open it? (It might be trapped)"),
-                    t("🎁 イベント", "🎁 Event"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts, opts[0]);
+                    t("道ばたに宝箱がある…！ 開ける？ (罠かもしれない)",
+                            "A treasure chest sits by the road...! Open it? (It might be trapped)"),
+                    t("🎁 イベント", "🎁 Event"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts,
+                    opts[0]);
             if (c == 0) {
                 if (Math.random() < 0.70) {
                     int gold = 40 + enemyCount * 25 + (int) (Math.random() * 50);
@@ -2570,26 +2732,31 @@ public BattleGame() {
                 } else {
                     int dmg = Math.max(1, Math.min(player.getHp() - 1, player.getMaxHp() / 8));
                     player.setHp(player.getHp() - dmg);
-                    logTextArea.append(t("💥 罠だった！ ", "💥 It was a trap! ") + dmg + t(" ダメージを受けた…\n", " damage taken...\n"));
+                    logTextArea.append(
+                            t("💥 罠だった！ ", "💥 It was a trap! ") + dmg + t(" ダメージを受けた…\n", " damage taken...\n"));
                 }
             }
         } else if (kind == 1) {
             String[] opts = { t("飲む", "Drink"), t("通りすぎる", "Walk past") };
             int c = JOptionPane.showOptionDialog(this,
                     t("きれいな泉を見つけた。体力が回復しそうだ…", "You found a clear spring. It looks restorative..."),
-                    t("💧 イベント", "💧 Event"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts, opts[0]);
+                    t("💧 イベント", "💧 Event"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts,
+                    opts[0]);
             if (c == 0) {
                 int heal = player.getMaxHp() * 3 / 10;
                 player.setHp(Math.min(player.getMaxHp(), player.getHp() + heal));
                 player.setMp(Math.min(100, player.getMp() + 30));
-                logTextArea.append(t("💧 泉の水で HP が回復し、MP も +30 された！\n", "💧 The spring restored your HP and gave MP +30!\n"));
+                logTextArea.append(
+                        t("💧 泉の水で HP が回復し、MP も +30 された！\n", "💧 The spring restored your HP and gave MP +30!\n"));
             }
         } else {
             String[] opts = { t("買う (60G)", "Buy (60G)"), t("断る", "Decline") };
             Item offer = randomItem();
             int c = JOptionPane.showOptionDialog(this,
-                    t("旅の商人が ", "A traveling merchant offers ") + offer.getName() + t(" を 60G で売っている。\n(所持金: ", " for 60G.\n(Gold: ") + playerGold + "G)",
-                    t("🧳 イベント", "🧳 Event"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts, opts[0]);
+                    t("旅の商人が ", "A traveling merchant offers ") + offer.getName()
+                            + t(" を 60G で売っている。\n(所持金: ", " for 60G.\n(Gold: ") + playerGold + "G)",
+                    t("🧳 イベント", "🧳 Event"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts,
+                    opts[0]);
             if (c == 0) {
                 if (playerGold >= 60) {
                     playerGold -= 60;
@@ -2612,11 +2779,12 @@ public BattleGame() {
                         + "かんたん: 敵が弱い / ボスを倒しやすい / ゴールド少なめ\n"
                         + "ふつう: ふつう\n"
                         + "むずかしい: 敵が強い / ボスを倒しにくい / ゴールド1.5倍",
-                  "Select a difficulty (applies from the next stage)\n"
-                        + "Easy: weaker enemies / easier boss / less gold\n"
-                        + "Normal: standard\n"
-                        + "Hard: stronger enemies / harder boss / 1.5x gold"),
-                t("難易度", "Difficulty"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts, opts[GameProgress.getDifficulty()]);
+                        "Select a difficulty (applies from the next stage)\n"
+                                + "Easy: weaker enemies / easier boss / less gold\n"
+                                + "Normal: standard\n"
+                                + "Hard: stronger enemies / harder boss / 1.5x gold"),
+                t("難易度", "Difficulty"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, opts,
+                opts[GameProgress.getDifficulty()]);
         if (c >= 0 && c <= 2) {
             GameProgress.setDifficulty(c);
             updateDisplay();
@@ -2631,7 +2799,8 @@ public BattleGame() {
             int rank = 1;
             for (String[] r : db) {
                 String who = "1".equals(r[1]) ? "Hero" : ("2".equals(r[1]) ? "Wizard" : "Human");
-                sb.append(rank++).append(". ").append(r[0]).append(" pt   ").append(who).append(" Lv").append(r[2]).append("   ").append(r[3]).append("\n");
+                sb.append(rank++).append(". ").append(r[0]).append(" pt   ").append(who).append(" Lv").append(r[2])
+                        .append("   ").append(r[3]).append("\n");
             }
         } else {
             sb.append(t("🏆 ランキング（このパソコン）\n\n", "🏆 Ranking (this computer)\n\n"));
@@ -2642,10 +2811,12 @@ public BattleGame() {
             int rank = 1;
             for (String s : local) {
                 int bar = s.indexOf('|');
-                sb.append(rank++).append(". ").append(s.substring(0, bar)).append(" pt   ").append(s.substring(bar + 1)).append("\n");
+                sb.append(rank++).append(". ").append(s.substring(0, bar)).append(" pt   ").append(s.substring(bar + 1))
+                        .append("\n");
             }
         }
-        JOptionPane.showMessageDialog(this, sb.toString(), t("🏆 ランキング", "🏆 Ranking"), JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this, sb.toString(), t("🏆 ランキング", "🏆 Ranking"),
+                JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void showAchievementsDialog() {
@@ -2660,7 +2831,8 @@ public BattleGame() {
             sb.append(ok ? "✔ " : "✖ ").append(GameProgress.achName(id, "en".equals(language))).append("\n");
         }
         sb.insert(0, t("🎖 実績 ", "🎖 Achievements ") + done + "/" + ids.length + "\n\n");
-        JOptionPane.showMessageDialog(this, sb.toString(), t("🎖 実績", "🎖 Achievements"), JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(this, sb.toString(), t("🎖 実績", "🎖 Achievements"),
+                JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void setBackgroundIcon(ImageIcon icon) {
@@ -2671,7 +2843,8 @@ public BattleGame() {
     private ImageIcon makeStageBackground(int style) {
         int w = WINDOW_WIDTH;
         int h = WINDOW_HEIGHT - 250;
-        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(w, h,
+                java.awt.image.BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         java.util.Random rnd = new java.util.Random(style * 31L);
@@ -2765,7 +2938,8 @@ public BattleGame() {
                 float dark = f < 12 ? f / 12f : (f > total - 18 ? Math.max(0f, (total - f) / 18f) : 1f);
                 g.setColor(new Color(0f, 0f, 0f, 0.88f * dark));
                 g.fillRect(0, 0, getWidth(), getHeight());
-                float textA = f < 14 ? 0f : (f > total - 18 ? Math.max(0f, (total - f) / 18f) : Math.min(1f, (f - 14) / 14f));
+                float textA = f < 14 ? 0f
+                        : (f > total - 18 ? Math.max(0f, (total - f) / 18f) : Math.min(1f, (f - 14) / 14f));
                 if (textA > 0f) {
                     g.setFont(new Font("Serif", Font.BOLD, 120));
                     FontMetrics fm = g.getFontMetrics();
@@ -2820,7 +2994,8 @@ public BattleGame() {
                 t("キャラクター: ", "Character: ") + pn() + "  Lv." + player.getLevel(),
                 t("最大コンボ: ", "Max combo: ") + maxComboThisRun,
                 t("プレイ時間: ", "Play time: ") + time,
-                t("難易度: ", "Difficulty: ") + GameProgress.difficultyName("en".equals(language)) + (GameProgress.getNgPlus() > 1 ? "  NG+" + (GameProgress.getNgPlus() - 1) : ""),
+                t("難易度: ", "Difficulty: ") + GameProgress.difficultyName("en".equals(language))
+                        + (GameProgress.getNgPlus() > 1 ? "  NG+" + (GameProgress.getNgPlus() - 1) : ""),
         };
         for (String ln : lines) {
             JLabel l = new JLabel(ln, SwingConstants.CENTER);
@@ -2829,12 +3004,14 @@ public BattleGame() {
             p.add(l);
         }
         if (!runAchievements.isEmpty()) {
-            JLabel a = new JLabel(t("🎖 新しい実績: ", "🎖 New achievements: ") + String.join(", ", runAchievements), SwingConstants.CENTER);
+            JLabel a = new JLabel(t("🎖 新しい実績: ", "🎖 New achievements: ") + String.join(", ", runAchievements),
+                    SwingConstants.CENTER);
             a.setFont(new Font("Dialog", Font.BOLD, 16));
             a.setForeground(new Color(120, 220, 140));
             p.add(a);
         }
-        JLabel next = new JLabel(t("🔁 NG+ が解放されました！ もっと強い敵に挑戦しよう", "🔁 NG+ unlocked! Take on even tougher enemies"), SwingConstants.CENTER);
+        JLabel next = new JLabel(t("🔁 NG+ が解放されました！ もっと強い敵に挑戦しよう", "🔁 NG+ unlocked! Take on even tougher enemies"),
+                SwingConstants.CENTER);
         next.setFont(new Font("Dialog", Font.PLAIN, 15));
         next.setForeground(new Color(190, 170, 255));
         p.add(next);
@@ -2843,7 +3020,7 @@ public BattleGame() {
     }
 
     // 自動セーブ: すでにセーブしたデータ（セーブIDがある）のときだけ、ステージクリアごとに保存する。
-    //   新しいゲームで一度もセーブしていないときは、勝手にスロットを使わない。
+    // 新しいゲームで一度もセーブしていないときは、勝手にスロットを使わない。
     private void autoSave() {
         if (currentSaveId <= 0 || player == null) {
             return;
@@ -2853,6 +3030,7 @@ public BattleGame() {
         final int level = player.getLevel();
         final int gold = playerGold;
         final int[] items = itemBoxToNumbers();
+        savePartyLevels(saveId);
         new Thread(() -> {
             try {
                 java.sql.Timestamp now = new java.sql.Timestamp(System.currentTimeMillis());
@@ -2876,22 +3054,23 @@ public BattleGame() {
         GameProgress.setGuideSeen();
         logTextArea.append(t(
                 "\n💡 ヒント\n"
-              + "・SPACE=攻撃 / S=スキル / D=防御 / H=回復\n"
-              + "・敵が「力を溜めている」ときは、次のターンに防御(D)！\n"
-              + "・毒☠ やけど🔥 は、ターンごとにダメージを受ける\n"
-              + "・防御すると、状態異常も防げる\n",
+                        + "・SPACE=攻撃 / S=スキル / D=防御 / H=回復\n"
+                        + "・敵が「力を溜めている」ときは、次のターンに防御(D)！\n"
+                        + "・毒☠ やけど🔥 は、ターンごとにダメージを受ける\n"
+                        + "・防御すると、状態異常も防げる\n",
                 "\n💡 Tips\n"
-              + "- SPACE=Attack / S=Skill / D=Defend / H=Heal\n"
-              + "- When an enemy is gathering power, Defend (D) next turn!\n"
-              + "- Poison ☠ and Burn 🔥 deal damage every turn\n"
-              + "- Defending also blocks status effects\n"));
+                        + "- SPACE=Attack / S=Skill / D=Defend / H=Heal\n"
+                        + "- When an enemy is gathering power, Defend (D) next turn!\n"
+                        + "- Poison ☠ and Burn 🔥 deal damage every turn\n"
+                        + "- Defending also blocks status effects\n"));
     }
 
     // ==========================================
     // 📖 ものがたり / 🗺 マップ / ⭐ ステータスポイント
     // ==========================================
     private static final String[] STAGE_JA = { "草原", "森", "砦", "サバンナ", "火山", "魔王城" };
-    private static final String[] STAGE_EN = { "Grassland", "Forest", "Fortress", "Savanna", "Volcano", "Demon Castle" };
+    private static final String[] STAGE_EN = { "Grassland", "Forest", "Fortress", "Savanna", "Volcano",
+            "Demon Castle" };
 
     private String stageName(int n) {
         int i = Math.max(1, Math.min(6, n)) - 1;
@@ -2902,15 +3081,18 @@ public BattleGame() {
     private String stageIntro(int n) {
         switch (n) {
             case 1:
-                return t("🌿 やさしい風がふく草原。冒険はここから始まる。スライムが現れた！\n", "🌿 A gentle breeze crosses the grassland. Your adventure begins here. A Slime appears!\n");
+                return t("🌿 やさしい風がふく草原。冒険はここから始まる。スライムが現れた！\n",
+                        "🌿 A gentle breeze crosses the grassland. Your adventure begins here. A Slime appears!\n");
             case 2:
                 return t("🌲 暗い森に入った。ゴブリンの気配がする…\n", "🌲 You enter a dark forest. You sense a Goblin nearby...\n");
             case 3:
-                return t("🏰 古い砦にたどり着いた。オークキングが待ちかまえている。力をためる攻撃に注意！\n", "🏰 You reach an old fortress. The Orc King awaits. Watch out for his charged attacks!\n");
+                return t("🏰 古い砦にたどり着いた。オークキングが待ちかまえている。力をためる攻撃に注意！\n",
+                        "🏰 You reach an old fortress. The Orc King awaits. Watch out for his charged attacks!\n");
             case 4:
                 return t("🌅 夕焼けのサバンナ。ライオンが静かにこちらを見ている。\n", "🌅 The sunset savanna. A Lion watches you in silence.\n");
             case 5:
-                return t("🌋 熱い火山。火矢を使うゴブリンが見張っている！\n", "🌋 A scorching volcano. A Goblin with fire arrows stands guard!\n");
+                return t("🌋 熱い火山。火矢を使うゴブリンが見張っている！\n",
+                        "🌋 A scorching volcano. A Goblin with fire arrows stands guard!\n");
             default:
                 return t("👑 ついに魔王の城。これが最後の戦いだ！\n", "👑 At last, the Demon King's castle. This is the final battle!\n");
         }
@@ -2919,15 +3101,15 @@ public BattleGame() {
     private String storyText() {
         return t(
                 "遠い昔、魔王があらわれて、平和な国をほろぼしました。\n"
-              + "ひとりの勇者が、仲間の力を集めながら、魔王の城へ旅に出ます。\n\n"
-              + "草原、森、砦、サバンナ、火山…\n"
-              + "道には、手ごわい敵が待っています。\n\n"
-              + "強くなって、魔王をたおし、国に平和をとりもどそう！",
+                        + "ひとりの勇者が、仲間の力を集めながら、魔王の城へ旅に出ます。\n\n"
+                        + "草原、森、砦、サバンナ、火山…\n"
+                        + "道には、手ごわい敵が待っています。\n\n"
+                        + "強くなって、魔王をたおし、国に平和をとりもどそう！",
                 "Long ago, the Demon King appeared and destroyed a peaceful land.\n"
-              + "A lone hero sets out for his castle, gathering allies and strength along the way.\n\n"
-              + "Grassland, forest, fortress, savanna, volcano...\n"
-              + "Fierce enemies wait along the road.\n\n"
-              + "Grow stronger, defeat the Demon King, and bring peace back to the land!");
+                        + "A lone hero sets out for his castle, gathering allies and strength along the way.\n\n"
+                        + "Grassland, forest, fortress, savanna, volcano...\n"
+                        + "Fierce enemies wait along the road.\n\n"
+                        + "Grow stronger, defeat the Demon King, and bring peace back to the land!");
     }
 
     private void showStoryDialog() {
@@ -3060,7 +3242,8 @@ public BattleGame() {
                     return; // 使えるポイントがなければ何も出さない（戦闘のあと）
                 }
                 JOptionPane.showMessageDialog(this, t("⭐ いまのステータス強化\n\n", "⭐ Current stat bonuses\n\n") + now
-                        + t("\n\n残りポイント: ", "\n\nFree points: ") + free, t("⭐ ステータスポイント", "⭐ Stat Points"), JOptionPane.INFORMATION_MESSAGE);
+                        + t("\n\n残りポイント: ", "\n\nFree points: ") + free, t("⭐ ステータスポイント", "⭐ Stat Points"),
+                        JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
 
@@ -3085,9 +3268,11 @@ public BattleGame() {
             labels.add(t("あとで", "Later"));
 
             int c = JOptionPane.showOptionDialog(this,
-                    t("⭐ ステータスポイントが ", "⭐ You have ") + free + t(" ポイントあります。どれを強くする？\n\n", " stat point(s). What will you strengthen?\n\n") + now,
+                    (partyMode() ? "【" + pn() + "】 " : "") + t("⭐ ステータスポイントが ", "⭐ You have ") + free
+                            + t(" ポイントあります。どれを強くする？\n\n", " stat point(s). What will you strengthen?\n\n") + now,
                     t("⭐ ステータスポイント", "⭐ Stat Points"),
-                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, labels.toArray(new String[0]), labels.get(0));
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, labels.toArray(new String[0]),
+                    labels.get(0));
             if (c < 0 || "later".equals(keys.get(c))) {
                 return;
             }
@@ -3101,21 +3286,524 @@ public BattleGame() {
         }
     }
 
-    // 最終ボスが倒れそうなとき、「倒せる戦い」でなければ、ギリギリで踏みとどまる
     private void applyBossLastStand() {
-        if (enemy == null || enemyCount < 6 || bossCanBeDefeated || enemy.getHp() > 0) {
+        if (enemy == null || enemyCount < 6 || bossRevivedOnce || enemy.getHp() > 0) {
             return;
         }
-        int remain = Math.max(1, enemy.getMaxHp() / 50); // 最大HPの約2%だけ残る
+        bossRevivedOnce = true;
+        int remain = Math.max(50, enemy.getMaxHp() / 10);
         enemy.setHp(remain);
-        logTextArea.append(t("💢 魔王は倒れない…！ HP ", "💢 The Demon King will not fall...! HP ") + remain + t(" で踏みとどまった！\n", " left - he held on!\n"));
+        triggerFlashEffect(new Color(180, 0, 0));
+        shakeScreen(12);
+        logTextArea.append(t("💢 魔王は最後の力を振り絞って立ち上がった！ (残りHP: ",
+                "💢 The Demon King rises with his final strength! (HP left: ") + remain + ")\n");
+    }
+
+    // ==========================================
+    // パーティー（ゆうしゃ・wizard・human）
+    // ==========================================
+    // true にすると、最初から3人で戦える（テスト用）
+    private static final boolean ALL_FROM_START = false;
+    private static final String[] TYPES = { "hero", "wizard", "human" };
+
+    private static class Member {
+        String type;
+        Player p;
+        JLabel sprite = new JLabel("", JLabel.CENTER);
+        JLabel info = new JLabel("", JLabel.CENTER);
+        int poison, burn, stun, atkDown, atkUp;
+        boolean defending;
+    }
+
+    private final List<Member> party = new ArrayList<>();
+    private int actor = 0; // 今、行動する人
+    private boolean enemyPhase = false;
+    private boolean turnLocked = false;
+    private boolean guardWall = false;
+    private boolean reviveUsed = false;
+    private int teamGauge = 0;
+    private int eWeak = 0;
+    private String leaderType = "hero";
+    private JButton teamButton;
+
+    private boolean partyMode() {
+        return party.size() > 1;
+    }
+
+    private int levelOf(String type) {
+        return type.equals("hero") ? heroLevel : type.equals("wizard") ? wizardLevel : humanLevel;
+    }
+
+    private void setLevelOf(String type, int lv) {
+        if (type.equals("hero"))
+            heroLevel = lv;
+        else if (type.equals("wizard"))
+            wizardLevel = lv;
+        else
+            humanLevel = lv;
+    }
+
+    private boolean canJoin(String type) {
+        return ALL_FROM_START || type.equals("hero") || (type.equals("wizard") && isWizardUnlocked)
+                || (type.equals("human") && isHumanUnlocked);
+    }
+
+    // ゲーム開始・ロードのときに、パーティーを作り直す
+    private void buildParty() {
+        for (Member m : party) {
+            backgroundLabel.remove(m.sprite);
+            backgroundLabel.remove(m.info);
+        }
+        party.clear();
+        teamGauge = 0;
+        leaderType = currentSelectedType;
+        playerImageLabel.setVisible(true);
+        if (!GameProgress.partyOn())
+            return;
+
+        // セーブごとの3人のレベル（このパソコンに保存したもの）
+        if (currentSaveId > 0) {
+            String[] lv = PREFS.get("party_" + currentSaveId, "").split(",");
+            if (lv.length == 3) {
+                for (int i = 0; i < 3; i++) {
+                    if (!TYPES[i].equals(leaderType)) // 選んだキャラはDBのレベル
+                        setLevelOf(TYPES[i], Math.max(levelOf(TYPES[i]), Integer.parseInt(lv[i])));
+                }
+            }
+        }
+        isWizardUnlocked = isWizardUnlocked || heroLevel >= 3;
+        isHumanUnlocked = isHumanUnlocked || wizardLevel >= 4;
+        joinNewMembers();
+    }
+
+    // 開放されたキャラクターをパーティーに入れる
+    private void joinNewMembers() {
+        if (!GameProgress.partyOn())
+            return;
+        Player leader = player;
+        for (int i = 0; i < TYPES.length; i++) {
+            String type = TYPES[i];
+            boolean already = false;
+            for (Member m : party)
+                already = already || m.type.equals(type);
+            if (already || !canJoin(type))
+                continue;
+
+            Member m = new Member();
+            m.type = type;
+            if (type.equals(leaderType)) {
+                m.p = leader;
+            } else {
+                currentSelectedType = type;
+                createLoadedPlayer();
+                m.p = player;
+                if (!party.isEmpty())
+                    logTextArea.append("🤝 " + pn() + t(" が仲間になった！\n", " joined the party!\n"));
+            }
+            m.p.setMp(Math.max(m.p.getMp(), 30));
+            m.sprite.setIcon(new ImageIcon(
+                    new ImageIcon(m.p.getImagePath()).getImage().getScaledInstance(230, 230, Image.SCALE_SMOOTH)));
+            m.info.setOpaque(true);
+            m.info.setBackground(Color.BLACK);
+            m.info.setFont(new Font("MS ゴシック", Font.BOLD, 13));
+            backgroundLabel.add(m.sprite);
+            backgroundLabel.add(m.info);
+
+            int at = 0; // ゆうしゃ → wizard → human の順
+            while (at < party.size() && java.util.Arrays.asList(TYPES).indexOf(party.get(at).type) < i)
+                at++;
+            party.add(at, m);
+        }
+        player = leader;
+        currentSelectedType = leaderType;
+        playerImageLabel.setVisible(!partyMode());
+        for (Member m : party) {
+            m.sprite.setVisible(partyMode());
+            m.info.setVisible(partyMode());
+        }
+        if (party.size() == 3) {
+            String a = unlockAch("full_party");
+            if (!a.isEmpty())
+                logTextArea.append(a);
+        }
+    }
+
+    // 今の人の状態をしまう
+    private void storeActor() {
+        Member m = party.get(actor);
+        m.poison = pPoison;
+        m.burn = pBurn;
+        m.stun = pStun;
+        m.atkDown = pAtkDown;
+        m.atkUp = pAtkUp;
+        m.defending = isPlayerDefending;
+    }
+
+    // i番目の人を「今の人」にする
+    private void useActor(int i) {
+        actor = i;
+        Member m = party.get(i);
+        player = m.p;
+        currentSelectedType = m.type;
+        pPoison = m.poison;
+        pBurn = m.burn;
+        pStun = m.stun;
+        pAtkDown = m.atkDown;
+        pAtkUp = m.atkUp;
+        isPlayerDefending = m.defending;
+    }
+
+    private int nextAlive(int from) {
+        for (int i = from; i < party.size(); i++) {
+            if (party.get(i).p.isAlive())
+                return i;
+        }
+        return -1;
+    }
+
+    private List<Integer> aliveList() {
+        List<Integer> list = new ArrayList<>();
+        for (int i = 0; i < party.size(); i++) {
+            if (party.get(i).p.isAlive())
+                list.add(i);
+        }
+        return list;
+    }
+
+    // 戦いの最初
+    private void startPartyBattle() {
+        enemyPhase = false;
+        turnLocked = false;
+        guardWall = false;
+        reviveUsed = false;
+        eWeak = 0;
+        actor = 0;
+        if (!partyMode())
+            return;
+        for (Member m : party) {
+            m.poison = m.burn = m.stun = m.atkDown = m.atkUp = 0;
+            m.defending = false;
+        }
+        useActor(Math.max(0, nextAlive(0)));
+    }
+
+    // 1人の行動が終わった
+    private void nextPartyTurn() {
+        if (isGameOverState || !enemy.isAlive())
+            return;
+        storeActor();
+        teamGauge = Math.min(100, teamGauge + 10);
+        int next = nextAlive(actor + 1);
+        if (next >= 0) {
+            useActor(next);
+            turnLocked = false;
+            updateDisplay();
+            return;
+        }
+        // 全員が行動したら、敵の番
+        turnLocked = true;
+        Timer tm = new Timer(500, ev -> {
+            if (isGameOverState || !enemy.isAlive())
+                return;
+            List<Integer> alive = aliveList();
+            useActor(alive.get((int) (Math.random() * alive.size())));
+            enemyPhase = true;
+            executeEnemyTurn();
+        });
+        tm.setRepeats(false);
+        tm.start();
+    }
+
+    // 敵の番が終わった
+    private void endPartyRound() {
+        storeActor();
+        for (int i = 0; i < party.size(); i++) {
+            if (!party.get(i).p.isAlive())
+                continue;
+            useActor(i);
+            tickPlayerStatus();
+            if (pAtkUp > 0)
+                pAtkUp--;
+            if (pAtkDown > 0)
+                pAtkDown--;
+            isPlayerDefending = false;
+            storeActor();
+        }
+        for (Member m : party) {
+            if (!m.p.isAlive()) {
+                m.p.setHp(0);
+                m.poison = m.burn = m.stun = 0;
+            }
+        }
+        if (eWeak > 0)
+            eWeak--;
+        guardWall = false;
+        enemyPhase = false;
+        turnLocked = false;
+
+        int first = nextAlive(0);
+        if (first < 0) {
+            updateDisplay();
+            showGameClearOrEndScreen(false, t("💀 GAME OVER... パーティーは全滅した。",
+                    "💀 GAME OVER... The whole party has fallen."));
+            return;
+        }
+        useActor(first);
+        updateDisplay();
+    }
+
+    // ボスの全体攻撃
+    private void areaAttack() {
+        logTextArea.append("🌪 " + enemy.getName() + t(" の全体攻撃！\n", " attacks everyone!\n"));
+        shakeScreen(12);
+        storeActor();
+        for (Member m : party) {
+            if (!m.p.isAlive())
+                continue;
+            int dmg = (int) (enemy.getAtk() * 0.6 * (1.0 - Math.min(0.40, armorCount * 0.08)));
+            if (m.defending || guardWall)
+                dmg /= 2;
+            m.p.setHp(Math.max(0, m.p.getHp() - dmg));
+            damageTakenThisStage += dmg;
+            logTextArea.append("  " + nameOf(m) + " -" + dmg + "\n");
+        }
+        teamGauge = Math.min(100, teamGauge + 15);
+    }
+
+    private String nameOf(Member m) {
+        if (m.type.equals("hero"))
+            return t("ゆうしゃ", "Hero");
+        return m.type.equals("wizard") ? "Wizard" : "Human";
+    }
+
+    // 行動するときの一言
+    private void say(String ja1, String en1, String ja2, String en2) {
+        boolean first = Math.random() < 0.5;
+        logTextArea.append("🗣 " + pn() + t("「", ": \"") + (first ? t(ja1, en1) : t(ja2, en2)) + t("」\n", "\"\n"));
+    }
+
+    private int powerDamage(double mult) {
+        double d = player.getAtk() * (0.9 + Math.random() * 0.2) * mult;
+        d += attackBuffCount * 15 + GameProgress.getStat(currentSelectedType, "atk") * 4;
+        if (pAtkUp > 0)
+            d *= 1.3;
+        if (pAtkDown > 0)
+            d *= 0.7;
+        if (eWeak > 0)
+            d *= 1.3;
+        return (int) d;
+    }
+
+    private void hitEnemy(int dmg) {
+        enemy.setHp(Math.max(0, enemy.getHp() - dmg));
+        shakeFrame = 12;
+        playSE("pouch.wav");
+        showDamageText(enemyDamageLabel, "-" + dmg);
+        applyBossLastStand();
+    }
+
+    // 技を使ったあと
+    private void finishPower() {
+        updateDisplay();
+        if (!enemy.isAlive()) {
+            onEnemyDefeated();
+            return;
+        }
+        Timer tm = new Timer(600, ev -> executeEnemyTurn());
+        tm.setRepeats(false);
+        tm.start();
+    }
+
+    // スキル(S): 技を選ぶ。2つ目は Lv.3、3つ目は Lv.5 から
+    private void choosePower() {
+        String type = currentSelectedType;
+        String[] names;
+        int[] cost;
+        if (type.equals("hero")) {
+            names = new String[] { t("サンダー斬り", "Thunder Slash"), t("ガードウォール", "Guard Wall"),
+                    t("勇気の叫び", "Brave Cry") };
+            cost = new int[] { 40, 30, 35 };
+        } else if (type.equals("wizard")) {
+            names = new String[] { t("ファイア", "Fire"), t("いやしの光", "Heal Light"), t("よみがえり", "Revive") };
+            cost = new int[] { 40, 35, 70 };
+        } else {
+            names = new String[] { t("毒の一撃", "Poison Strike"), t("二連撃", "Double Attack"),
+                    t("弱点ねらい", "Weak Point") };
+            cost = new int[] { 30, 40, 25 };
+        }
+        int count = player.getLevel() >= 5 ? 3 : player.getLevel() >= 3 ? 2 : 1;
+        String[] options = new String[count];
+        for (int i = 0; i < count; i++)
+            options[i] = names[i] + " (MP " + cost[i] + ")";
+
+        int c = JOptionPane.showOptionDialog(this, pn() + t(" の技（MP: ", "'s powers (MP: ") + player.getMp() + ")",
+                t("技を選ぶ", "Choose a power"), JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options,
+                options[0]);
+        requestFocusInWindow();
+        if (c >= 0)
+            usePower(c, cost[c]);
+    }
+
+    private void usePower(int c, int cost) {
+        if (player.getMp() < cost) {
+            logTextArea.append(t("⚠ MPが足りません！\n", "⚠ Not enough MP!\n"));
+            return;
+        }
+        String type = currentSelectedType;
+        Member target = null;
+        if (type.equals("wizard") && c == 1) {
+            for (Member m : party) {
+                if (m.p.isAlive() && (target == null || (double) m.p.getHp() / m.p.getMaxHp() < (double) target.p.getHp()
+                        / target.p.getMaxHp()))
+                    target = m;
+            }
+        }
+        if (type.equals("wizard") && c == 2) {
+            for (Member m : party) {
+                if (!m.p.isAlive())
+                    target = m;
+            }
+            if (target == null || reviveUsed) {
+                logTextArea.append(t("⚠ 今は使えません！(倒れた仲間がいない / 使用済み)\n",
+                        "⚠ Cannot use now! (nobody has fallen / already used)\n"));
+                return;
+            }
+        }
+        player.setMp(player.getMp() - cost);
+        turnLocked = true;
+
+        if (c == 0) { // 1つ目の技は、今までのスキル（気絶・やけど・毒）
+            say("くらえ！", "Take this!", "いくぞ！", "Here I go!");
+            animateAttackAndExecute(true);
+            return;
+        }
+        if (type.equals("hero") && c == 1) {
+            say("みんなを守る！", "I'll protect everyone!", "うしろにいて！", "Stay behind me!");
+            guardWall = true;
+        } else if (type.equals("hero")) {
+            say("あきらめるな！", "Don't give up!", "力を合わせよう！", "Together!");
+            pAtkUp = 3;
+            for (int i = 0; i < party.size(); i++) {
+                if (i != actor)
+                    party.get(i).atkUp = 3;
+            }
+        } else if (type.equals("wizard") && c == 1) {
+            say("今、治すね！", "I'll heal you!", "光よ！", "Light!");
+            int heal = target.p.getMaxHp() * 2 / 5;
+            target.p.setHp(Math.min(target.p.getMaxHp(), target.p.getHp() + heal));
+            logTextArea.append("💚 " + nameOf(target) + " +" + heal + " HP\n");
+        } else if (type.equals("wizard")) {
+            say("立ち上がって！", "Get up!", "まだ終わりじゃない！", "It's not over!");
+            reviveUsed = true;
+            target.p.setHp(target.p.getMaxHp() * 2 / 5);
+            logTextArea.append("✨ " + nameOf(target) + t(" がよみがえった！\n", " is back!\n"));
+        } else if (c == 1) {
+            say("もう一回！", "One more!", "速いぞ！", "Too slow!");
+            for (int h = 0; h < 2; h++) {
+                boolean crit = Math.random() < 0.35;
+                int dmg = powerDamage(crit ? 2.4 : 1.2);
+                hitEnemy(dmg);
+                logTextArea.append((crit ? "💥 " : "⚔ ") + enemy.getName() + " -" + dmg + "\n");
+            }
+        } else {
+            say("そこが弱点だ！", "There's your weak spot!", "見えた！", "I see it!");
+            eWeak = 3;
+            logTextArea.append("🎯 " + enemy.getName()
+                    + t(" の防御が下がった！(3ターン)\n", "'s defense dropped! (3 turns)\n"));
+        }
+        finishPower();
+    }
+
+    // チームアタック(T): ゲージ100で使える
+    private void teamAttack() {
+        if (isGameOverState || isAttacking || turnLocked || !partyMode() || teamGauge < 100)
+            return;
+        if (skipIfStunned())
+            return;
+        List<Integer> alive = aliveList();
+        if (alive.size() < 2) {
+            logTextArea.append(t("⚠ 仲間がいないと使えません！\n", "⚠ You need a partner!\n"));
+            return;
+        }
+        turnLocked = true;
+        teamGauge = 0;
+        int sum = 0;
+        for (int i : alive)
+            sum += party.get(i).p.getAtk();
+        int dmg = (int) ((sum * 1.5 + attackBuffCount * 15) * (eWeak > 0 ? 1.3 : 1.0));
+        say("みんな、今だ！", "Everyone, now!", "合わせるぞ！", "All together!");
+        logTextArea.append("🌟 TEAM ATTACK! " + enemy.getName() + " -" + dmg + "\n");
+        triggerFlashEffect(Color.WHITE);
+        shakeScreen(14);
+        hitEnemy(dmg);
+        finishPower();
+    }
+
+    // パーティーの絵と HP を描く
+    private void drawParty() {
+        if (!partyMode())
+            return;
+        for (int i = 0; i < party.size(); i++) {
+            Member m = party.get(i);
+            boolean now = i == actor && !isGameOverState;
+            int x = 10 + i * 205;
+            int dx = now ? playerX - 80 : 0; // 攻撃で前に出る
+            int shake = now && playerShake > 0 ? (playerShake % 2 == 0 ? 10 : -10) : 0;
+            m.sprite.setBounds(x + dx + shake, now ? 200 : 240, 230, 230);
+            m.sprite.setEnabled(m.p.isAlive()); // 倒れた人は灰色
+            m.info.setBounds(x + 15, 475, 195, 40);
+        }
+    }
+
+    private void updatePartyInfo() {
+        if (teamButton != null) {
+            teamButton.setText(t("🌟 チーム ", "🌟 Team ") + teamGauge + "%");
+            teamButton.setEnabled(partyMode() && teamGauge >= 100);
+        }
+        skillButton.setText(partyMode() ? t("✨ 技を選ぶ", "✨ Powers") : t("✨ スキル (MP 40)", "✨ Skill (MP 40)"));
+        if (!partyMode())
+            return;
+        for (int i = 0; i < party.size(); i++) {
+            Member m = party.get(i);
+            m.info.setForeground(i == actor ? Color.YELLOW : Color.WHITE);
+            m.info.setText("<html><center>" + (i == actor ? "▶ " : "") + nameOf(m) + " Lv." + m.p.getLevel()
+                    + "<br>HP " + Math.max(0, m.p.getHp()) + "/" + m.p.getMaxHp() + "　MP " + m.p.getMp()
+                    + "</center></html>");
+        }
+    }
+
+    // 勝ったとき、ほかの仲間もレベルアップ
+    private void levelUpOthers() {
+        for (Member m : party) {
+            if (m.p == player)
+                continue;
+            m.p.levelUp();
+            setLevelOf(m.type, m.p.getLevel());
+            GameProgress.grantStatPoints(m.type, 2);
+        }
+    }
+
+    // セーブするのは、最初に選んだキャラクター
+    private void backToLeader() {
+        if (!partyMode())
+            return;
+        storeActor();
+        for (int i = 0; i < party.size(); i++) {
+            if (party.get(i).type.equals(leaderType))
+                useActor(i);
+        }
+    }
+
+    private void savePartyLevels(int saveId) {
+        PREFS.put("party_" + saveId, heroLevel + "," + wizardLevel + "," + humanLevel);
     }
 
     private void addItemToBox(Item item) {
         for (int i = 0; i < itemBox.length; i++) {
             if (itemBox[i] == null) { // 空（あ）きスロットを発見（はっけん）！
                 itemBox[i] = item; // アイテムをセット
-                logTextArea.append(t("アイテムボックスのスロット ", "Item box slot ") + (i + 1) + t(" に ", ": ") + item.getName() + t(" を追加しました。\n", " added.\n"));
+                logTextArea.append(t("アイテムボックスのスロット ", "Item box slot ") + (i + 1) + t(" に ", ": ") + item.getName()
+                        + t(" を追加しました。\n", " added.\n"));
                 boolean full = true;
                 for (Item it : itemBox) {
                     if (it == null) {
@@ -3133,7 +3821,8 @@ public BattleGame() {
             }
         }
         // ここまで来たら全スロットが埋まっている
-        logTextArea.append(t("アイテムボックスがいっぱいです！ ", "The item box is full! ") + item.getName() + t(" は拾えませんでした。\n", " could not be picked up.\n"));
+        logTextArea.append(t("アイテムボックスがいっぱいです！ ", "The item box is full! ") + item.getName()
+                + t(" は拾えませんでした。\n", " could not be picked up.\n"));
     }
 
     public static void main(String[] args) {
@@ -3142,27 +3831,28 @@ public BattleGame() {
             game.setVisible(true);
         });
     }
-   private void updateGameScreenUI() {
-    if (this.loadedLvlTemp > 0 && this.player != null) {
-        this.player.setLevel(this.loadedLvlTemp);
-        int calcHp = 100 + (this.loadedLvlTemp - 1) * 20;
-        this.player.setMaxHp(calcHp);
-        this.player.setHp(calcHp);
+
+    private void updateGameScreenUI() {
+        if (this.loadedLvlTemp > 0 && this.player != null) {
+            this.player.setLevel(this.loadedLvlTemp);
+            int calcHp = 100 + (this.loadedLvlTemp - 1) * 20;
+            this.player.setMaxHp(calcHp);
+            this.player.setHp(calcHp);
+        }
+        if (this.loadedGoldTemp >= 0) {
+            this.playerGold = this.loadedGoldTemp;
+        }
+        if (statusLabel != null && this.player != null) {
+            statusLabel.setText("Player Level: " + this.player.getLevel() + " (" + currentSelectedType + ")");
+        }
+        if (goldDisplayLabel != null) {
+            goldDisplayLabel.setText("Gold: " + this.playerGold + "G");
+        }
+        if (playerHpBar != null && this.player != null) {
+            playerHpBar.setMaximum(this.player.getMaxHp());
+            playerHpBar.setValue(this.player.getHp());
+            playerHpBar.setString(this.player.getHp() + " / " + this.player.getMaxHp());
+        }
     }
-    if (this.loadedGoldTemp >= 0) {
-        this.playerGold = this.loadedGoldTemp;
-    }
-    if (statusLabel != null && this.player != null) {
-        statusLabel.setText("Player Level: " + this.player.getLevel() + " (" + currentSelectedType + ")");
-    }
-    if (goldDisplayLabel != null) {
-        goldDisplayLabel.setText("Gold: " + this.playerGold + "G");
-    }
-    if (playerHpBar != null && this.player != null) {
-        playerHpBar.setMaximum(this.player.getMaxHp());
-        playerHpBar.setValue(this.player.getHp());
-        playerHpBar.setString(this.player.getHp() + " / " + this.player.getMaxHp());
-    }
-}
 
 }
