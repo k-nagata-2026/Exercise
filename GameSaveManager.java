@@ -103,12 +103,12 @@ public class GameSaveManager {
                 int shields = rs.getInt("USEDSAFEZONE");
                 String sName = rs.getString("SLOTNAME");
 
-               String starMark = sName.contains("★") || sName.toUpperCase().contains("INFINITY") ? "★ " : "   ";
+               String modeTag = sName.toUpperCase().contains("INFINITY") ? "★ INFINITY" : "STORY";
 
-              String line = String.format(
-            "%sID:%d | %s (Lv.%d | %dG) | Kills:%d | Potion:%d | Skill:%d | Shield:%d - [%s]",
-           starMark, id, pName, lv, gold, kills, potions, skills, shields, sName
-                          );
+                String line = String.format(
+              "ID:%d | %s | %s (Lv.%d | %dG) | Kills:%d | Potion:%d | Skill:%d | Shield:%d - [%s]",
+               id, modeTag, pName, lv, gold, kills, potions, skills, shields, sName
+                );
                 summaryList.add(line);  if (sName == null) sName = "";
 
               

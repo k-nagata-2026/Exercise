@@ -14,6 +14,7 @@ public class BattleGame extends JFrame {
     final private JButton skillButton;
     final private JButton potionButton;
     final private JButton itemButton;
+    private JButton backButton;
     private JButton saveButton;
     private int playerX = 40;
     private int playerY = 50;
@@ -126,6 +127,16 @@ public class BattleGame extends JFrame {
     }
 
     private void showVictoryScreen() {
+        // गेम क्लियर हुँदा कमाएको जति गोल्ड छ, अगाडिको HomeScreen मा जम्मा गर्ने
+    if (gold > 0) {
+        HomeScreen.bankGold += gold;
+        JOptionPane.showMessageDialog(
+            this,
+            "🏆 GAME CLEAR! 🏆\n" +
+            "तपाईंले कमाउनुभएको " + gold + " G अगाडिको स्क्रिनमा जम्मा भयो!\n" +
+            "Total Lobby Gold: " + HomeScreen.bankGold + " G"
+        );
+    }
         playSound("gameclearsound.wav");
 
         JFrame victoryFrame = new JFrame("GAME CLEAR!");
@@ -146,7 +157,7 @@ public class BattleGame extends JFrame {
         homeButton.addActionListener(e -> {
             victoryFrame.dispose();
             dispose();
-            HomeScreen home = new HomeScreen();
+           HomeScreen home = new HomeScreen(player);
             home.setVisible(true);
         });
 
@@ -157,6 +168,16 @@ public class BattleGame extends JFrame {
     }
 
     private void showGameOverScreen() {
+        // खेलाडी मरे पनि त्यो खेलमा कमाएको जति गोल्ड छ, अगाडिको HomeScreen मा जम्मा गर्ने
+       if (gold > 0) {
+        HomeScreen.bankGold += gold;
+        JOptionPane.showMessageDialog(
+            this,
+            "💀 GAME OVER! 💀\n" +
+            "तपाईंले यो खेलमा कमाउनुभएको " + gold + " G सुरक्षित भयो!\n" +
+            "Total Lobby Gold: " + HomeScreen.bankGold + " G"
+        );
+    }
         playSound("gameoversound.wav");
 
         JFrame gameOverFrame = new JFrame("GAME OVER");
@@ -616,10 +637,10 @@ public class BattleGame extends JFrame {
         this(player, null, isInfinityWar);
     }
 
-    public BattleGame(GameSaveManager.SaveData data) {
-        this(createPlayerFromSave(data), data,
-             data != null && data.slotName != null && data.slotName.toUpperCase().contains("[INFINITY]"));
-    }
+   public BattleGame(GameSaveManager.SaveData data) {
+    this(createPlayerFromSave(data), data,
+         data != null && ((data.slotName != null && data.slotName.toUpperCase().contains("INFINITY")) || data.playerMaxHp >= 500));
+}
 
     private BattleGame(Player player, GameSaveManager.SaveData data, boolean isInfinityWar) {
         this.player = player;
@@ -699,6 +720,38 @@ public class BattleGame extends JFrame {
         itemButton = new JButton("item");
         saveButton = new JButton("SAVE");
         shopButton = new JButton("SHOP");
+        backButton = new JButton("BACK / QUIT");
+backButton.setFocusable(false);
+backButton.setBackground(new Color(180, 40, 40));
+backButton.setForeground(Color.WHITE);
+
+backButton.addActionListener(e -> {
+    isSaving = true; // पपअप खुल्दा दुश्मनलाई रोक्न
+    int confirm = JOptionPane.showConfirmDialog(
+        this,
+        "के तपाईं गेम छोडेर Character Select स्क्रिनमा फर्किन चाहनुहुन्छ?\n(सेभ नगरेको प्रगति हराउनेछ!)",
+        "Quit to Character Select",
+        JOptionPane.YES_NO_OPTION,
+        JOptionPane.WARNING_MESSAGE
+    );
+
+    if (confirm == JOptionPane.YES_OPTION) {
+        battleEnded = true;
+        if (enemyAiTimer != null) enemyAiTimer.stop();
+        if (safeZoneTimer != null) safeZoneTimer.stop();
+        if (effectTimer != null) effectTimer.stop();
+        stopBGM();
+        dispose();
+     if (gold > 0) {
+        HomeScreen.bankGold += gold;
+       }
+        // सिधै Character Select स्क्रिनमा फर्किने
+        new CharacterSelect().setVisible(true);
+    } else {
+        isSaving = false;
+        this.requestFocusInWindow();
+    }
+});
         safeZoneButton = new JButton("SAFE SHIELD (3)");
 
         safeZoneButton.setFocusable(false);
@@ -739,6 +792,7 @@ public class BattleGame extends JFrame {
         buttonPanel.add(safeZoneButton);
         buttonPanel.add(shopButton);
         buttonPanel.add(goldLabel);
+        buttonPanel.add(backButton);
 
         bottomPanel.add(buttonPanel, BorderLayout.SOUTH);
 
@@ -749,6 +803,18 @@ public class BattleGame extends JFrame {
         itemBox[1] = new Bomb();
         itemBox[2] = new ThunderStick();
         itemBox[3] = new FireOrb();
+        // HomeScreen बाट किनेका बमहरू सिधै Item Box मा राख्ने
+        if (!HomeScreen.purchasedBombs.isEmpty()) {
+            int slot = 4; // स्लट 0, 1, 2, 3 मा पहिलेकै आइटम छन्, त्यसैले 4 बाट राख्ने
+            for (Item bomb : HomeScreen.purchasedBombs) {
+                if (slot < itemBox.length) {
+                    itemBox[slot] = bomb;
+                    slot++;
+                }
+            }
+            HomeScreen.purchasedBombs.clear();
+            HomeScreen.saveBankData();
+        }
 
         attackButton.addActionListener(e -> {
             if (isBreakTime || battleEnded) {
@@ -767,9 +833,23 @@ public class BattleGame extends JFrame {
             logTextArea.append(playerResult);
 
             int damage = Math.max(0, oldEnemyHp - enemy.getHp());
+
+            // २५% सम्भावना (0.25) मा CRITICAL HIT लाग्ने लजिक
+            boolean isCritical = (damage > 0 && Math.random() < 0.25);
+            if (isCritical) {
+                int bonusCritDamage = damage; // डबल (2x) ड्यामेज बनाउने
+                enemy.setHp(Math.max(0, enemy.getHp() - bonusCritDamage));
+                damage += bonusCritDamage;
+                logTextArea.append("💥 CRITICAL HIT!! (2x Damage: -" + damage + " HP!)\n");
+            }
+
             if (damage > 0) {
                 showAttackEffect(damage);
-                showDamageEffect("-" + damage + "!", enemyImageLabel.getX() + 180, enemyImageLabel.getY() + 80, Color.YELLOW, false);
+                if (isCritical) {
+                    showDamageEffect("CRITICAL! -" + damage + "!", enemyImageLabel.getX() + 130, enemyImageLabel.getY() + 70, Color.ORANGE, true);
+                } else {
+                    showDamageEffect("-" + damage + "!", enemyImageLabel.getX() + 180, enemyImageLabel.getY() + 80, Color.YELLOW, false);
+                }
             }
 
             updateDisplay();
@@ -900,7 +980,7 @@ public class BattleGame extends JFrame {
 
                 int playerId = getAutoPlayerId(player.getName());
                String finalSlotName = isInfinityWar
-              ? "★ " + slotName.trim() + " [INFINITY]"
+              ? "[INFINITY] " + slotName.trim() + " [INFINITY]"
                  : slotName.trim();
 
                 GameSaveManager.saveFullGameData(

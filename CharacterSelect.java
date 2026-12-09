@@ -16,7 +16,6 @@ public class CharacterSelect extends JFrame {
     private JLabel defLabel;
     private JLabel speedLabel;
     private Player selectedPlayer;
-    private GameSaveManager.SaveData loadedSaveData;
     private JButton startButton;
     private Clip bgmClip;
 
@@ -25,13 +24,10 @@ public class CharacterSelect extends JFrame {
     }
 
     public CharacterSelect(GameSaveManager.SaveData saveData) {
-        this.loadedSaveData = saveData;
-
         playBGM();
 
-        System.out.println("CharacterSelect opened");
         setTitle("Character Select");
-        setSize(1800, 1000);
+        setSize(1420, 750);
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -40,14 +36,14 @@ public class CharacterSelect extends JFrame {
 
         JLabel title = new JLabel("SELECT YOUR HERO");
         title.setFont(new Font("Arial", Font.BOLD, 40));
-        title.setForeground(Color.black);
+        title.setForeground(Color.BLACK);
         title.setBounds(320, 20, 600, 50);
         bg.add(title);
 
         selectedLabel = new JLabel("SELECTED : NONE");
         selectedLabel.setFont(new Font("Arial", Font.BOLD, 28));
         selectedLabel.setForeground(Color.CYAN);
-        selectedLabel.setBounds(380, 70, 450, 35);
+        selectedLabel.setBounds(380, 70, 500, 35);
         bg.add(selectedLabel);
 
         hero1 = new JButton(new ImageIcon("BHOLA.png"));
@@ -104,6 +100,10 @@ public class CharacterSelect extends JFrame {
         stats.setLayout(new GridLayout(5, 1));
         stats.setBackground(new Color(40, 40, 40));
 
+        JLabel infoTitle = new JLabel("CHARACTER INFO");
+        infoTitle.setForeground(Color.YELLOW);
+        infoTitle.setFont(new Font("Arial", Font.BOLD, 16));
+
         hpLabel = new JLabel("HP : -");
         atkLabel = new JLabel("ATK : -");
         defLabel = new JLabel("DEF : -");
@@ -119,7 +119,7 @@ public class CharacterSelect extends JFrame {
         defLabel.setFont(new Font("Arial", Font.BOLD, 18));
         speedLabel.setFont(new Font("Arial", Font.BOLD, 18));
 
-        stats.add(new JLabel("CHARACTER INFO"));
+        stats.add(infoTitle);
         stats.add(hpLabel);
         stats.add(atkLabel);
         stats.add(defLabel);
@@ -127,9 +127,6 @@ public class CharacterSelect extends JFrame {
 
         stats.setBounds(900, 510, 240, 150);
         bg.add(stats);
-        revalidate();
-        repaint();
-        add(bg);
 
         hero1.addActionListener(e -> {
             selectedPlayer = new Player("BHOLA", 150, 20, 20, 10, 30, "BHOLA.png");
@@ -155,54 +152,30 @@ public class CharacterSelect extends JFrame {
             startButton.setEnabled(true);
         });
 
-        startButton = new JButton("START GAME");
-        startButton.setBounds(450, 600, 250, 50);
+        startButton = new JButton("START GAME ▶");
+        startButton.setFont(new Font("Arial", Font.BOLD, 22));
+        startButton.setBackground(new Color(39, 174, 96));
+        startButton.setForeground(Color.WHITE);
+        startButton.setFocusPainted(false);
+        startButton.setBounds(450, 560, 280, 60);
         startButton.setEnabled(false);
         bg.add(startButton);
 
+        // START GAME थिच्दा छानिएको Character लिएर HomeScreen (New Game / Infinity / Load / Exit) मा जाने
         startButton.addActionListener(e -> {
             if (selectedPlayer == null) {
-                JOptionPane.showMessageDialog(this, "Please Select Character");
+                JOptionPane.showMessageDialog(this, "Please Select a Character First!");
                 return;
             }
 
-            Object[] modes = {
-                "⚔ STORY MODE (5 Stages)",
-                "♾ INFINITY WAR (30 Kills = +10,000 Gold)"
-            };
-
-            int modeChoice = JOptionPane.showOptionDialog(
-                this,
-                "Choose Game Mode / モードを選択してください:\n\n" +
-                "• STORY MODE: Defeat 5 Stages to clear the game.\n" +
-                "• INFINITY WAR: Endless enemies! 30 kills = +10,000 Gold!",
-                "SELECT GAME MODE",
-                JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE,
-                null,
-                modes,
-                modes[0]
-            );
-
-            if (modeChoice == JOptionPane.CLOSED_OPTION) {
-                return;
-            }
-
-            boolean isInfinityMode = (modeChoice == 1);
-
-            if (bgmClip != null) {
-                bgmClip.stop();
-                bgmClip.close();
-                bgmClip = null;
-            }
-
-            if (loadedSaveData != null) {
-                selectedPlayer.setLevel(loadedSaveData.playerLevel);
-            }
-
-            new BattleGame(selectedPlayer, isInfinityMode);
+            stopBGM();
+            new HomeScreen(selectedPlayer).setVisible(true);
             dispose();
         });
+
+        add(bg);
+        revalidate();
+        repaint();
     }
 
     private void selectHero(JButton hero, String name, int hp, int atk, int def, int speed) {
@@ -223,13 +196,30 @@ public class CharacterSelect extends JFrame {
     private void playBGM() {
         try {
             File soundFile = new File("characterselectbgm.wav");
-            AudioInputStream audio = AudioSystem.getAudioInputStream(soundFile);
-            bgmClip = AudioSystem.getClip();
-            bgmClip.open(audio);
-            bgmClip.loop(Clip.LOOP_CONTINUOUSLY);
-            bgmClip.start();
+            if (soundFile.exists()) {
+                AudioInputStream audio = AudioSystem.getAudioInputStream(soundFile);
+                bgmClip = AudioSystem.getClip();
+                bgmClip.open(audio);
+                bgmClip.loop(Clip.LOOP_CONTINUOUSLY);
+                bgmClip.start();
+            }
         } catch (Exception e) {
             e.printStackTrace();
         }
+    }
+
+    private void stopBGM() {
+        if (bgmClip != null) {
+            bgmClip.stop();
+            bgmClip.close();
+            bgmClip = null;
+        }
+    }
+
+    // गेम खोल्नासाथ सुरुमा यही CharacterSelect स्क्रिन खुल्छ
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            new CharacterSelect().setVisible(true);
+        });
     }
 }
