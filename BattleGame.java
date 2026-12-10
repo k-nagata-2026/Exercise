@@ -53,6 +53,7 @@ public class BattleGame extends JFrame {
     }
 
     private Clip bgmClip;
+    private Clip sfxClip;
     private Item[] itemBox = new Item[10];
     // MONSTAR AI SYSTEM
     private Timer enemyAiTimer;
@@ -114,15 +115,25 @@ public class BattleGame extends JFrame {
         }
     }
 
+   
     private void playSound(String fileName) {
         try {
+            stopSound(); // पुरानो साउन्ड छ भने रोक्ने
             File soundFile = new File(fileName);
             AudioInputStream audio = AudioSystem.getAudioInputStream(soundFile);
-            Clip clip = AudioSystem.getClip();
-            clip.open(audio);
-            clip.start();
+            sfxClip = AudioSystem.getClip();
+            sfxClip.open(audio);
+            sfxClip.start();
         } catch (Exception e) {
             e.printStackTrace();
+        }
+    }
+
+    private void stopSound() {
+        if (sfxClip != null) {
+            sfxClip.stop();
+            sfxClip.close();
+            sfxClip = null;
         }
     }
 
@@ -167,17 +178,17 @@ public class BattleGame extends JFrame {
         this.setVisible(false);
     }
 
-    private void showGameOverScreen() {
+   private void showGameOverScreen() {
         // खेलाडी मरे पनि त्यो खेलमा कमाएको जति गोल्ड छ, अगाडिको HomeScreen मा जम्मा गर्ने
-       if (gold > 0) {
-        HomeScreen.bankGold += gold;
-        JOptionPane.showMessageDialog(
-            this,
-            "💀 GAME OVER! 💀\n" +
-            "तपाईंले यो खेलमा कमाउनुभएको " + gold + " G सुरक्षित भयो!\n" +
-            "Total Lobby Gold: " + HomeScreen.bankGold + " G"
-        );
-    }
+        if (gold > 0) {
+            HomeScreen.bankGold += gold;
+            JOptionPane.showMessageDialog(
+                this,
+                "💀 GAME OVER! 💀\n" +
+                "तपाईंले यो खेलमा कमाउनुभएको " + gold + " G सुरक्षित भयो!\n" +
+                "Total Lobby Gold: " + HomeScreen.bankGold + " G"
+            );
+        }
         playSound("gameoversound.wav");
 
         JFrame gameOverFrame = new JFrame("GAME OVER");
@@ -205,11 +216,12 @@ public class BattleGame extends JFrame {
         homeButton.setFocusPainted(false);
 
         homeButton.addActionListener(e -> {
+            stopSound();
             gameOverFrame.dispose();
             dispose();
             stopBGM();
 
-            HomeScreen home = new HomeScreen();
+            HomeScreen home = new HomeScreen(player);
             home.setVisible(true);
         });
 
@@ -222,6 +234,7 @@ public class BattleGame extends JFrame {
         retryButton.setFocusPainted(false);
 
         retryButton.addActionListener(e -> {
+            stopSound();
             gameOverFrame.dispose();
             dispose();
 
@@ -239,6 +252,7 @@ public class BattleGame extends JFrame {
         this.setVisible(false);
     }
 
+    
     private void shakePlayer() {
         int x = playerImageLabel.getX();
         int y = playerImageLabel.getY();
@@ -672,6 +686,7 @@ public class BattleGame extends JFrame {
         setLayout(new BorderLayout());
 
         playBGM("sounds/bgm.wav");
+        BGMPlayer.stopMusic();
 
         backgroundLabel = new JLabel(new ImageIcon("sky.png")) {
             @Override

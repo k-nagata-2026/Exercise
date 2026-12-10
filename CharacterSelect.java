@@ -1,6 +1,4 @@
 import java.awt.*;
-import java.io.File;
-import javax.sound.sampled.*;
 import javax.swing.*;
 
 public class CharacterSelect extends JFrame {
@@ -17,14 +15,14 @@ public class CharacterSelect extends JFrame {
     private JLabel speedLabel;
     private Player selectedPlayer;
     private JButton startButton;
-    private Clip bgmClip;
 
     public CharacterSelect() {
         this(null);
     }
 
     public CharacterSelect(GameSaveManager.SaveData saveData) {
-        playBGM();
+        // लबी म्युजिक सुरु गर्ने (HomeScreen मा जाँदा पनि रोकिँदैन)
+        BGMPlayer.playLobbyMusic("characterselectbgm.wav");
 
         setTitle("Character Select");
         setSize(1420, 750);
@@ -161,14 +159,13 @@ public class CharacterSelect extends JFrame {
         startButton.setEnabled(false);
         bg.add(startButton);
 
-        // START GAME थिच्दा छानिएको Character लिएर HomeScreen (New Game / Infinity / Load / Exit) मा जाने
+        // START GAME थिच्दा म्युजिक नरोकी HomeScreen मा जाने
         startButton.addActionListener(e -> {
             if (selectedPlayer == null) {
                 JOptionPane.showMessageDialog(this, "Please Select a Character First!");
                 return;
             }
 
-            stopBGM();
             new HomeScreen(selectedPlayer).setVisible(true);
             dispose();
         });
@@ -191,29 +188,6 @@ public class CharacterSelect extends JFrame {
         atkLabel.setText("ATK : " + atk);
         defLabel.setText("DEF : " + def);
         speedLabel.setText("SPEED : " + speed);
-    }
-
-    private void playBGM() {
-        try {
-            File soundFile = new File("characterselectbgm.wav");
-            if (soundFile.exists()) {
-                AudioInputStream audio = AudioSystem.getAudioInputStream(soundFile);
-                bgmClip = AudioSystem.getClip();
-                bgmClip.open(audio);
-                bgmClip.loop(Clip.LOOP_CONTINUOUSLY);
-                bgmClip.start();
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    private void stopBGM() {
-        if (bgmClip != null) {
-            bgmClip.stop();
-            bgmClip.close();
-            bgmClip = null;
-        }
     }
 
     // गेम खोल्नासाथ सुरुमा यही CharacterSelect स्क्रिन खुल्छ

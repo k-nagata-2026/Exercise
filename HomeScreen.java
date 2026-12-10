@@ -28,6 +28,9 @@ public class HomeScreen extends JFrame {
     }
 
     public HomeScreen(Player player) {
+        // लबी म्युजिक बजिरहन र गेमबाट फर्किँदा फेरि बज्न यहाँ राखिएको
+        BGMPlayer.playLobbyMusic("characterselectbgm.wav");
+
         this.selectedPlayer = (player != null)
             ? player
             : new Player("BHOLA", 150, 20, 20, 10, 30, "BHOLA.png");
@@ -45,7 +48,7 @@ public class HomeScreen extends JFrame {
         background.setLayout(null);
         setContentPane(background);
 
-       // दायाँपट्टिको माथि कुना (Top-Right) मा पूरा देखिने गरी मिलाइएको पोजिसन
+        // दायाँपट्टिको माथि कुना (Top-Right) मा पूरा देखिने गरी मिलाइएको पोजिसन
         goldDisplayLabel = new JLabel("GOLD: " + bankGold + " G", SwingConstants.CENTER);
         goldDisplayLabel.setFont(new Font("Arial", Font.BOLD, 20));
         goldDisplayLabel.setForeground(new Color(255, 215, 0));
@@ -144,8 +147,9 @@ public class HomeScreen extends JFrame {
             mainMenuPanel.setVisible(true);
         });
 
-        // GAME MODE भित्रका एक्सनहरू
+        // GAME MODE भित्रका एक्सनहरू (लबी म्युजिक रोकेर BattleGame खोल्ने)
         stageModeBtn.addActionListener(e -> {
+            BGMPlayer.stopMusic();
             showGameRules();
             BattleGame game = new BattleGame(selectedPlayer, false);
             game.setVisible(true);
@@ -153,6 +157,7 @@ public class HomeScreen extends JFrame {
         });
 
         infinityWarBtn.addActionListener(e -> {
+            BGMPlayer.stopMusic();
             showGameRules();
             BattleGame game = new BattleGame(selectedPlayer, true);
             game.setVisible(true);
@@ -346,6 +351,7 @@ public class HomeScreen extends JFrame {
                 return;
             }
 
+            BGMPlayer.stopMusic();
             showGameRules();
             BattleGame game = new BattleGame(data);
             game.setVisible(true);
