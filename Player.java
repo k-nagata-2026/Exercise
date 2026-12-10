@@ -25,6 +25,7 @@ public class Player extends Character {
     private int atkDebuff = 0;// 敵から受けた攻撃ダウン
     private int mgcDebuff = 0;// 敵から受けた魔力ダウン
     private int dmgUpTurns = 0;// 敵から受けた「受上（被ダメ増加）」の残りターン
+    private int camouflageTurns = 0; // 隠れ布の残りターン（0より大きい間は敵から狙われない）
 
     //精霊用のフィールド
     private boolean isSummoned = false;
@@ -296,7 +297,13 @@ public class Player extends Character {
         atkDebuff = 0;
         mgcDebuff = 0;
         dmgUpTurns = 0;
+        camouflageTurns = 0;
     }
+
+    // 隠れ布の残りターンを設定する（0より大きい間は敵から狙われない）
+    public void setCamouflageTurns(int turns) { this.camouflageTurns = Math.max(this.camouflageTurns, turns); }
+    public int getCamouflageTurns() { return camouflageTurns; }
+    public void decrementCamouflageTurns() { if (camouflageTurns > 0) camouflageTurns--; }
 
     public void setGrowthRates(int incHp, int incPow, int incMgc) {
         this.incHp = incHp;

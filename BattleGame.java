@@ -571,6 +571,13 @@ public class BattleGame extends JFrame {
             logTextArea.append("伝説の不死鳥 フェニックス があらわれた！\n");
             Enemy e = GameMasterManager.createEnemyFromDB(8, ""); // ENNO=8 (PHOENIX)
             if (e != null) enemyParty.add(e);
+        } else if (currentField.equals("SHOPMANAGER")) {
+            if (backgroundLabel != null) {
+                backgroundLabel.setIcon(new ImageIcon("ターン制コマンドバトルの街.jpg"));
+            }
+            logTextArea.append("怒っている店長 があらわれた！ (The Angry Shop Manager appeared!)\n");
+            Enemy e = GameMasterManager.createEnemyFromDB(9, ""); // ENNO=9 (SHOPMANAGER)
+            if (e != null) enemyParty.add(e);
         }
 
         // これがないと画像が出てこない
@@ -669,8 +676,15 @@ public class BattleGame extends JFrame {
             if (i < enemyParty.size() && enemyParty.get(i).isAlive()) {
                 Enemy en = enemyParty.get(i); // 表示する敵のデータを取得
 
+                // 店長戦の場合：縦長イラストの比率（約 250 : 430）を保って中央寄りに大きく表示
+                if ("SHOPMANAGER".equals(currentField)) {
+                    enemyImageLabels[i].setBounds(745, 40, 260, 450); // 600〜1150の中央に縦長比率のまま配置
+                    ImageIcon icon = new ImageIcon(en.getImagePath());
+                    Image img = icon.getImage().getScaledInstance(260, 450, Image.SCALE_SMOOTH); // 縦長比率でリサイズ
+                    enemyImageLabels[i].setIcon(new ImageIcon(img));
+
                 // ボス戦（ドラゴン・魔王）またはフェニックス戦の場合：大きく1体だけ表示
-                if ("BOSS".equals(currentField) || "PHOENIX".equals(currentField)) {
+                } else if ("BOSS".equals(currentField) || "PHOENIX".equals(currentField)) {
                     enemyImageLabels[i].setBounds(600, 40, 550, 450); // 画面中央右寄りに大きく配置
                     ImageIcon icon = new ImageIcon(en.getImagePath());
                     Image img = icon.getImage().getScaledInstance(550, 450, Image.SCALE_SMOOTH); // 550×450にリサイズ
@@ -701,7 +715,7 @@ public class BattleGame extends JFrame {
             backgroundLabel.repaint();
         }
     }
-
+    
     //ゲームの画面切り替えメソッド
     public void gameScreen (int state) {
         switch (state) {
@@ -1358,6 +1372,25 @@ public class BattleGame extends JFrame {
                         enemyCount = 1;
                         gameScreen(4);
                         return;
+                    } else if (currentField.equals("SHOPMANAGER")) {
+                        logTextArea.append("怒っている店長を倒した！ (Defeated the Angry Shop Manager!)\n");
+
+                        // 装備テーブル EQNO=9 (APRON) を生成してドロップ！
+                        Item apron = GameMasterManager.createEquipmentInstance(9, "Apron", 0);
+                        if (addItemToBox(apron)) {
+                            logTextArea.append("【ドロップ】店長のエプロン を手に入れた！ ([DROP] Got Shop Manager's Apron!)\n");
+                            JOptionPane.showMessageDialog(BattleGame.this, "怒っている店長が「エプロン (APRON)」をドロップした！\n(The Shop Manager dropped an Apron!)");
+                        } else {
+                            logTextArea.append("エプロンをドロップしたが、アイテムボックスがいっぱいで持てなかった！ (Apron dropped, but inventory is full!)\n");
+                        }
+
+                        distributeBattleExpAndLevelUp();
+                        resetAllPartyBuffs();
+                        GameSaveManager.savePartyData(currentSaveSlot, party);
+                        GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                        enemyCount = 1;
+                        gameScreen(4); // マップへ戻る
+                        return;
                     } else if (currentField.equals("BOSS")) {
                         if (bossStage == 1) {
                             bossStage = 2;
@@ -1406,7 +1439,7 @@ public class BattleGame extends JFrame {
                 }
             }
         });
-        
+
         //ガードボタンの追加
         defenseButton.addActionListener(new ActionListener() {
             @Override
@@ -1596,7 +1629,7 @@ public class BattleGame extends JFrame {
         List<Skill> skills = currentActor.getSkills();
         JDialog dialog = new JDialog(this, "技の選択", true);
         int rows = (int) Math.ceil(skills.size() / 3.0);
-        dialog.setSize(820, Math.max(200, 90 + rows * 65));
+        dialog.setSize(820, Math.max(230, 110 + rows * 70));
         dialog.setLocationRelativeTo(this);
         dialog.setLayout(new BorderLayout(10, 10));
 
@@ -2385,6 +2418,14 @@ public class BattleGame extends JFrame {
 
             if (aliveMembers.isEmpty()) break;
 
+            // ★ 隠れ布（camouflageTurns > 0）を使っている味方を除外したターゲットリスト
+            java.util.List<Player> targetableMembers = new java.util.ArrayList<>();
+            for (Player member : aliveMembers) {
+                if (member.getCamouflageTurns() <= 0) {
+                    targetableMembers.add(member);
+                }
+            }
+
             // ★ DBから読み込んだ敵スキルからランダムに1つ選択
             Skill chosenSkill = null;
             List<Skill> eSkills = enemyInside.getSkills();
@@ -2446,12 +2487,16 @@ public class BattleGame extends JFrame {
             // 6. 敵のデバフ技（単攻下・全攻下・単魔下・全魔下・単受上・全受上・行動不能・バフ解除）
             } else if (skillType.contains("デバフ") || skillName.contains("攻下") || skillName.contains("魔下")
                     || skillName.contains("受上") || skillName.contains("行動不能") || skillName.contains("バフ解除")) {
+                if (targetableMembers.isEmpty()) {
+                    logTextArea.append(enemyInside.getName() + " は相手を見失った！ (" + enemyInside.getName() + " lost sight of the party!)\n");
+                    continue;
+                }
                 boolean isAll = skillType.equals("全体デバフ") || skillName.startsWith("全");
                 java.util.List<Player> targets = new java.util.ArrayList<>();
                 if (isAll) {
-                    targets.addAll(aliveMembers);
+                    targets.addAll(targetableMembers);
                 } else {
-                    targets.add(aliveMembers.get((int)(Math.random() * aliveMembers.size())));
+                    targets.add(targetableMembers.get((int)(Math.random() * targetableMembers.size())));
                 }
 
                 logTextArea.append(enemyInside.getName() + " の " + skillName + "！ (" + enemyInside.getName() + " used " + skillName + "!)\n");
@@ -2488,6 +2533,7 @@ public class BattleGame extends JFrame {
             } else if (skillType.equals("全体攻撃")) {
                 logTextArea.append(enemyInside.getName() + " の " + skillName + "！ (" + enemyInside.getName() + " used " + skillName + "!)\n");
                 for (Player member : aliveMembers) {
+                    if (member.getCamouflageTurns() > 0) continue; // ★ 隠れ布中は全体攻撃も当たらない
                     int pIndex = party.indexOf(member);
                     double evasion = getEvasionRate(member) + (tailwindActive ? 0.25 : 0.0);
 
@@ -2514,6 +2560,11 @@ public class BattleGame extends JFrame {
 
             // 単体攻撃（またはその他）の場合
             } else {
+                if (targetableMembers.isEmpty()) {
+                    logTextArea.append(enemyInside.getName() + " は相手を見失った！ (" + enemyInside.getName() + " lost sight of the party!)\n");
+                    continue;
+                }
+
                 Player targetPlayer = null;
                 boolean isCovered = false;
 
@@ -2522,8 +2573,8 @@ public class BattleGame extends JFrame {
                     isCovered = true;
                     logTextArea.append(targetPlayer.getName() + " がかばった！ (" + targetPlayer.getName() + " covered the ally!)\n");
                 } else {
-                    int randomIndex = (int)(Math.random() * aliveMembers.size());
-                    targetPlayer = aliveMembers.get(randomIndex);
+                    int randomIndex = (int)(Math.random() * targetableMembers.size());
+                    targetPlayer = targetableMembers.get(randomIndex);
                 }
 
                 int pIndex = party.indexOf(targetPlayer);
@@ -2653,6 +2704,7 @@ public class BattleGame extends JFrame {
         for (Player member : party) {
             member.setCounterMultiplier(0.0);
             member.decrementDamageCutTurns();
+            member.decrementCamouflageTurns(); // ★ 隠れ布の残りターンを1減らす
         }
 
         // カウンターや火傷で敵が全滅していた場合の勝利チェック
@@ -2682,6 +2734,25 @@ public class BattleGame extends JFrame {
                 GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
                 enemyCount = 1;
                 gameScreen(4);
+                return;
+            } else if (currentField.equals("SHOPMANAGER")) {
+                logTextArea.append("怒っている店長を倒した！ (Defeated the Angry Shop Manager!)\n");
+
+                // 装備テーブル EQNO=9 (APRON) を生成してドロップ！
+                Item apron = GameMasterManager.createEquipmentInstance(9, "Apron", 0);
+                if (addItemToBox(apron)) {
+                    logTextArea.append("【ドロップ】店長のエプロン を手に入れた！ ([DROP] Got Shop Manager's Apron!)\n");
+                    JOptionPane.showMessageDialog(BattleGame.this, "怒っている店長が「エプロン (APRON)」をドロップした！\n(The Shop Manager dropped an Apron!)");
+                } else {
+                    logTextArea.append("エプロンをドロップしたが、アイテムボックスがいっぱいで持てなかった！ (Apron dropped, but inventory is full!)\n");
+                }
+
+                distributeBattleExpAndLevelUp();
+                resetAllPartyBuffs();
+                GameSaveManager.savePartyData(currentSaveSlot, party);
+                GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+                enemyCount = 1;
+                gameScreen(4); // マップへ戻る
                 return;
             } else if (currentField.equals("BOSS")) {
                 if (bossStage == 1) {
@@ -2990,9 +3061,10 @@ public class BattleGame extends JFrame {
 
         // 4. 効果の説明文
         String effectText = getItemDescriptionText(item);
-        JLabel descriptionLabel = new JLabel("<html>" + effectText + "</html>");
+        JLabel descriptionLabel = new JLabel(effectText);
         descriptionLabel.setFont(new Font("MS ゴシック", Font.PLAIN, 14));
-        descriptionLabel.setBounds(140, 90, 230, 95);
+        descriptionLabel.setVerticalAlignment(JLabel.TOP);
+        descriptionLabel.setBounds(140, 90, 230, 100);
         dialog.add(descriptionLabel);
 
         // 5. ボタン配置（装備品なら「装備する」＋「閉じる」、通常アイテムなら「閉じる」のみ）
@@ -3038,6 +3110,9 @@ public class BattleGame extends JFrame {
         } else if (item instanceof ReviveItem) {
             return "<html>倒れた味方を一人復活させる<br>Revives one fallen ally.</html>";
         } else if (item instanceof EscapeItem) {
+            if (item.getName().contains("Camouflage")) {
+                return "<html>3ターンの間、敵から攻撃を受けなくなる<br>Avoids enemy attacks for 3 turns.</html>";
+            }
             return "<html>戦闘から逃げる<br>Escapes from battle.</html>";
         } else if (item instanceof EquipmentItem) {
             EquipmentItem eq = (EquipmentItem) item;
@@ -3602,14 +3677,27 @@ public class BattleGame extends JFrame {
         sellButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                //売る画面に切り替える
-                logTextArea.append("売る画面に切り替えます\n");
+                openSellDialog();
             }
         });
         shopPanel.add(sellButton);
 
         mainPanel.add(shopPanel, "SHOP");
         cardLayout.show(mainPanel, "SHOP");
+    }
+
+    // ★ パーティに盗賊（THIEF）がいるか判定するメソッド
+    private boolean hasThiefInParty() {
+        if (party == null) return false;
+        for (Player member : party) {
+            if (member != null) {
+                String n = member.isSummoned() ? member.getOriginalName() : member.getName();
+                if (n != null && (n.contains("盗賊") || n.contains("THIEF"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     //ショップ画面でクリックしたときにアイテムの説明を表示するメソッド
@@ -3650,7 +3738,11 @@ public class BattleGame extends JFrame {
         } else if (item instanceof HealItem) {
             effectText = "HPを" + ((HealItem) item).getValue() + "回復する";
         } else if (item instanceof EscapeItem) {
-            effectText = "戦闘から逃げる";
+            if (item.getName().contains("Camouflage")) {
+                effectText = "3ターンの間、敵から攻撃を受けなくなる<br>Avoids enemy attacks for 3 turns.";
+            } else {
+                effectText = "戦闘から逃げる<br>Escapes from battle.";
+            }
         } else if (item instanceof EquipmentItem) {
             EquipmentItem eq = (EquipmentItem) item;
             java.util.List<String> effects = new java.util.ArrayList<>();
@@ -3689,37 +3781,89 @@ public class BattleGame extends JFrame {
         descriptionLabel.setBounds(140, 90, 230, 100);
         dialog.add(descriptionLabel);
         
-        //6.赤色の買うボタン
+        // ★ 盗賊がパーティにいるかどうかを判定
+        boolean hasThief = hasThiefInParty();
+
+        // 6. 赤色の買うボタン
         JButton buyButton = new JButton("買う");
-        buyButton.setFont(new Font("MS ゴシック", Font.BOLD, 16));
+        buyButton.setFont(new Font("MS ゴシック", Font.BOLD, 15));
         buyButton.setBackground(Color.RED);
         buyButton.setForeground(Color.WHITE);
-        buyButton.setBounds(140, 200, 100, 30);
-        buyButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                buyItem(item);
-                dialog.dispose(); // ダイアログを閉じる
-            }
+        buyButton.setBounds(hasThief ? 50 : 140, 200, 85, 32);
+        buyButton.addActionListener(e -> {
+            buyItem(item);
+            dialog.dispose();
         });
         dialog.add(buyButton);
 
-        //7.青色の買わないボタン
+        // ★ 盗賊がパーティにいる場合のみ「盗む(STEAL)」ボタンを表示！
+        if (hasThief) {
+            JButton stealButton = new JButton("盗む");
+            stealButton.setFont(new Font("MS ゴシック", Font.BOLD, 15));
+            stealButton.setBackground(new Color(128, 0, 128));
+            stealButton.setForeground(Color.WHITE);
+            stealButton.setBounds(145, 200, 85, 32);
+            stealButton.addActionListener(e -> {
+                dialog.dispose();
+                attemptStealItem(item);
+            });
+            dialog.add(stealButton);
+        }
+
+        // 7. 青色の買わないボタン
         JButton closeButton = new JButton("買わない");
-        closeButton.setFont(new Font("MS ゴシック", Font.BOLD, 16));
+        closeButton.setFont(new Font("MS ゴシック", Font.BOLD, 15));
         closeButton.setBackground(Color.BLUE);
         closeButton.setForeground(Color.WHITE);
-        closeButton.setBounds(250, 200, 100, 30);
-        closeButton.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                dialog.dispose(); // ダイアログを閉じる
-            }
-        });
+        closeButton.setBounds(240, 200, 105, 32);
+        closeButton.addActionListener(e -> dialog.dispose());
         dialog.add(closeButton);
 
         //8.ダイアログを表示
         dialog.setVisible(true);
+    }
+
+    // ★ 盗賊によるショップ盗み処理（成功50% / 失敗50%で怒っている店長と強制バトル！）
+    private void attemptStealItem(Item item) {
+        // 50%の確率で成功
+        if (Math.random() < 0.5) {
+            if (addItemToBox(item)) {
+                logTextArea.append("【盗み成功】盗賊が店員の目を盗んで " + item.getName() + " を手に入れた！ ([STEAL SUCCESS] Stole " + item.getName() + "!)\n");
+                JOptionPane.showMessageDialog(
+                    this,
+                    "盗み成功！店員に気づかれずに「" + item.getName() + "」を手に入れた！\n(Steal Success! Got " + item.getName() + " unnoticed!)",
+                    "盗み成功 (STEAL SUCCESS)",
+                    JOptionPane.INFORMATION_MESSAGE
+                );
+            } else {
+                JOptionPane.showMessageDialog(
+                    this,
+                    "盗みに成功したが、アイテムボックスがいっぱいで持てなかった！\n(Stole it, but your inventory is full!)",
+                    "所持枠いっぱい (Inventory Full)",
+                    JOptionPane.WARNING_MESSAGE
+                );
+            }
+        } else {
+            // 盗み失敗！店長が激怒して強制バトル突入！
+            logTextArea.append("【盗み失敗】店員に見つかった！「泥棒だー！！許さん！！」 ([STEAL FAILED] Caught by the Shop Manager!)\n");
+            JOptionPane.showMessageDialog(
+                this,
+                "「おい！そこで何をしている！！泥棒だー！！」\n店員が激怒して襲いかかってきた！！\n\n(\"Hey! What are you doing?! THIEF!!\"\nThe Angry Shop Manager attacks!)",
+                "盗み失敗！店長激怒！(CAUGHT!)",
+                JOptionPane.ERROR_MESSAGE
+            );
+
+            // 店長戦へ強制移行
+            currentField = "SHOPMANAGER";
+            enemyCount = 1;
+            currentPlayerIndex = 0;
+            player = party.get(0);
+            spawnEnemy();
+            enemyIcon();
+            updatePlayerVisuals();
+            updateDisplay();
+            cardLayout.show(mainPanel, "BATTLE");
+        }
     }
 
     //アイテムボタンを作るメソッド
@@ -3806,23 +3950,34 @@ public class BattleGame extends JFrame {
 
     }
 
-    // マップ画面から呼ばれるメソッド（これまで通り）
+    // マップ画面から呼ばれるメソッド
     private void showItemBox() {
-        showItemBox(false);
+        showItemBox(false, false);
     }
 
-    // isBattle が true なら戦闘中、false ならマップ画面
+    // 戦闘中から呼ばれるメソッド
     private void showItemBox(boolean isBattle) {
+        showItemBox(isBattle, false);
+    }
+
+    // ショップの「売る(SELL)」ボタンから呼ばれるメソッド
+    private void openSellDialog() {
+        showItemBox(false, true);
+    }
+
+    // isBattle: 戦闘中か / isSellMode: ショップの売却モードか
+    private void showItemBox(boolean isBattle, boolean isSellMode) {
         int maxSlots = getMaxBoxSize();
         int rows = maxSlots / 5;
 
-        JDialog dialog = new JDialog((Frame) null, "アイテムボックス(ITEM BOX)", true);
+        String title = isSellMode ? "売却するアイテムを選択 (SELL ITEM)" : "アイテムボックス(ITEM BOX)";
+        JDialog dialog = new JDialog((Frame) null, title, true);
         dialog.setSize(620, 420);
         dialog.setLocationRelativeTo(this);
         dialog.setLayout(null);
         dialog.getContentPane().setBackground(Color.WHITE);
 
-        JLabel titleLabel = new JLabel("アイテムボックス(ITEM BOX)", JLabel.CENTER);
+        JLabel titleLabel = new JLabel(title, JLabel.CENTER);
         titleLabel.setFont(new Font("MS ゴシック", Font.BOLD, 22));
         titleLabel.setBounds(20, 15, 430, 30);
         dialog.add(titleLabel);
@@ -3836,20 +3991,19 @@ public class BattleGame extends JFrame {
             Item item = itembox[i];
             JButton itemButton;
             if (item != null) {
-                itemButton = createItemButton(item.getImagePath(), String.valueOf(item.getPrice()));
+                // ★ 値段ではなくアイテム名を表示！（createItemButtonが"コイン"を自動付与する場合は別メソッド化）
+                itemButton = createInventoryItemButton(item.getImagePath(), item.getName());
                 int index = i;
                 itemButton.addActionListener(e -> {
-                    if (isBattle) {
-                        // ★戦闘中の場合
+                    if (isSellMode) {
+                        showSellItemDetailDialog(item, index, dialog);
+                    } else if (isBattle) {
                         if (item instanceof EquipmentItem) {
-                            // 装備品は戦闘中に装備変更できないので「閉じる」のみ表示
                             showBattleEquipDetailDialog(item);
                         } else {
-                            // 通常アイテムは元の戦闘用「使う」ダイアログを開く
                             showUseItemDialog(item, index, dialog);
                         }
                     } else {
-                        // ★マップ画面の場合（通常アイテムは閉じるのみ、装備は装備するボタン）
                         showMapItemDetailDialog(item, index, dialog);
                     }
                 });
@@ -3875,10 +4029,85 @@ public class BattleGame extends JFrame {
         closeButton.addActionListener(e -> dialog.dispose());
         dialog.add(closeButton);
 
-        JLabel coinLabel = new JLabel("所持コイン：" + gold + "コイン");
-        coinLabel.setFont(new Font("MS ゴシック", Font.BOLD, 16));
-        coinLabel.setBounds(300, 315, 260, 30);
-        dialog.add(coinLabel);
+        JLabel boxCoinLabel = new JLabel("所持コイン：" + gold + "コイン");
+        boxCoinLabel.setFont(new Font("MS ゴシック", Font.BOLD, 16));
+        boxCoinLabel.setBounds(300, 315, 260, 30);
+        dialog.add(boxCoinLabel);
+
+        dialog.setVisible(true);
+    }
+
+    // ★ アイテムボックス用のアイコン＋名前ボタン作成ヘルパー（「コイン」が付かない版）
+    private JButton createInventoryItemButton(String imagePath, String itemName) {
+        JButton btn = new JButton(itemName);
+        btn.setFont(new Font("MS ゴシック", Font.BOLD, 11));
+        btn.setBackground(Color.WHITE);
+        btn.setVerticalTextPosition(SwingConstants.BOTTOM);
+        btn.setHorizontalTextPosition(SwingConstants.CENTER);
+        if (imagePath != null && !imagePath.isEmpty()) {
+            ImageIcon icon = new ImageIcon(imagePath);
+            Image img = icon.getImage().getScaledInstance(60, 60, Image.SCALE_SMOOTH);
+            btn.setIcon(new ImageIcon(img));
+        }
+        return btn;
+    }
+
+    // ★ 売却確認ダイアログ（「売る」と「やめる」ボタン）
+    private void showSellItemDetailDialog(Item item, int slotIndex, JDialog parentBoxDialog) {
+        int sellPrice = Math.max(1, item.getPrice() / 2);
+
+        JDialog dialog = new JDialog((Frame) null, "売却確認 (SELL)", true);
+        dialog.setSize(400, 280);
+        dialog.setLocationRelativeTo(this);
+        dialog.setLayout(null);
+        dialog.getContentPane().setBackground(Color.WHITE);
+
+        JLabel imageLabel = new JLabel();
+        if (item.getImagePath() != null && !item.getImagePath().isEmpty()) {
+            ImageIcon originalIcon = new ImageIcon(item.getImagePath());
+            Image scaledImage = originalIcon.getImage().getScaledInstance(100, 100, Image.SCALE_SMOOTH);
+            imageLabel.setIcon(new ImageIcon(scaledImage));
+        }
+        imageLabel.setBounds(20, 20, 100, 100);
+        dialog.add(imageLabel);
+
+        JLabel nameLabel = new JLabel(item.getName());
+        nameLabel.setFont(new Font("MS ゴシック", Font.BOLD, 20));
+        nameLabel.setBounds(140, 20, 230, 30);
+        dialog.add(nameLabel);
+
+        JLabel priceLabel = new JLabel("<html>売却価格: <b>" + sellPrice + " コイン</b><br>(Sell Price: " + sellPrice + " Coins)</html>");
+        priceLabel.setFont(new Font("MS ゴシック", Font.PLAIN, 15));
+        priceLabel.setBounds(140, 65, 230, 60);
+        dialog.add(priceLabel);
+
+        JButton sellBtn = new JButton("売る");
+        sellBtn.setFont(new Font("MS ゴシック", Font.BOLD, 16));
+        sellBtn.setBackground(Color.RED);
+        sellBtn.setForeground(Color.WHITE);
+        sellBtn.setBounds(140, 180, 100, 32);
+        sellBtn.addActionListener(e -> {
+            itembox[slotIndex] = null;
+            gold += sellPrice;
+            if (coinLabel != null) {
+                coinLabel.setText("所持コイン：" + gold + "コイン");
+            }
+            GameSaveManager.updateInventorySlot(currentSaveSlot, slotIndex + 1, null);
+            GameSaveManager.updateGameData(currentSaveSlot, gold, new java.sql.Timestamp(System.currentTimeMillis()));
+            logTextArea.append(item.getName() + " を " + sellPrice + " コインで売却した！ (Sold " + item.getName() + " for " + sellPrice + " Coins!)\n");
+            dialog.dispose();
+            parentBoxDialog.dispose();
+            openSellDialog(); // 続けて売れるようにボックスを再描画
+        });
+        dialog.add(sellBtn);
+
+        JButton cancelBtn = new JButton("やめる");
+        cancelBtn.setFont(new Font("MS ゴシック", Font.BOLD, 16));
+        cancelBtn.setBackground(Color.BLUE);
+        cancelBtn.setForeground(Color.WHITE);
+        cancelBtn.setBounds(250, 180, 100, 32);
+        cancelBtn.addActionListener(e -> dialog.dispose());
+        dialog.add(cancelBtn);
 
         dialog.setVisible(true);
     }
@@ -3930,34 +4159,21 @@ public class BattleGame extends JFrame {
     private void showUseItemDialog(Item item, int itemIndex, JDialog parentDialog) {
         //1.ダイアログの設定
         JDialog dialog = new JDialog((Frame) null, "アイテム使用確認", true);
-        dialog.setSize(400, 200);
-        dialog.setLocationRelativeTo(this); // 画面中央に表示するコード
-        dialog.setLayout(null);//ボタンや文字の配置を自由に決めるようにするコード
-        dialog.getContentPane().setBackground(Color.WHITE);//背景色を白にするコード
+        dialog.setSize(400, 210);
+        dialog.setLocationRelativeTo(this);
+        dialog.setLayout(null);
+        dialog.getContentPane().setBackground(Color.WHITE);
 
-        //2.アイテムの名前と効果を表示するラベル
+        // 2. アイテムの名前と効果を表示するラベル（getItemDescriptionTextで日英共通化）
         JLabel itemNameLabel = new JLabel(item.getName(), JLabel.CENTER);
         itemNameLabel.setFont(new Font("MS ゴシック", Font.BOLD, 20));
-        itemNameLabel.setBounds(0, 20, 400, 30);
+        itemNameLabel.setBounds(0, 15, 400, 30);
         dialog.add(itemNameLabel);
 
-        String effectText = "";
-        if (item.getName().contains("Panacea") || "デバフ回復".equals(item.getType())) {
-            effectText = "味方の悪い状態（デバフ）をすべて解除する";
-        }else if (item instanceof HealItem) {
-            effectText = "HPを" + ((HealItem) item).getValue() + "回復する";
-        }else if (item instanceof ReviveItem) {
-            effectText = "倒れた味方を一人復活させる";
-        } else if (item instanceof EquipmentItem) {
-            effectText = "効果を発動する";
-        } else if (item instanceof EscapeItem) {
-            effectText = "戦闘から逃げる";
-        } else if (item instanceof EquipmentItem) {
-            effectText = "効果を発動する";
-        }
+        String effectText = getItemDescriptionText(item);
         JLabel effectLabel = new JLabel(effectText, JLabel.CENTER);
-        effectLabel.setFont(new Font("MS ゴシック", Font.PLAIN, 16));
-        effectLabel.setBounds(0, 60, 400, 30);
+        effectLabel.setFont(new Font("MS ゴシック", Font.PLAIN, 14));
+        effectLabel.setBounds(10, 50, 380, 55);
         dialog.add(effectLabel);
 
         //3.使用ボタン
@@ -3965,12 +4181,11 @@ public class BattleGame extends JFrame {
         useButton.setFont(new Font("MS ゴシック", Font.BOLD, 16));
         useButton.setBackground(Color.RED);
         useButton.setForeground(Color.WHITE);
-        useButton.setBounds(80, 120, 100, 30);
+        useButton.setBounds(80, 125, 100, 30);
         useButton.addActionListener(e -> {
-            dialog.dispose(); // ダイアログを閉じる
-            parentDialog.dispose(); // アイテムボックスダイアログも閉じる
-            useItemDuringBattle(item, itemIndex); // 戦闘中にアイテムを使用する処理
-            
+            dialog.dispose();
+            parentDialog.dispose();
+            useItemDuringBattle(item, itemIndex);
         });
         dialog.add(useButton);
 
@@ -3979,9 +4194,9 @@ public class BattleGame extends JFrame {
         cancelButton.setFont(new Font("MS ゴシック", Font.BOLD, 16));
         cancelButton.setBackground(Color.BLUE);
         cancelButton.setForeground(Color.WHITE);
-        cancelButton.setBounds(220, 120, 100, 30);
+        cancelButton.setBounds(220, 125, 100, 30);
         cancelButton.addActionListener(e -> {
-            dialog.dispose(); // ダイアログを閉じる
+            dialog.dispose();
         });
         dialog.add(cancelButton);
 
@@ -4045,19 +4260,24 @@ public class BattleGame extends JFrame {
 
         // 2. 逃げるアイテム
         } else if (item instanceof EscapeItem) {
-            EscapeItem escapeItem = (EscapeItem) item;
-            int escapeChance = escapeItem.getEscapeChance();
-            int randomValue = (int)(Math.random() * 100);
-            if (randomValue < escapeChance) {
-                logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに成功した！ (Escaped from battle!)\n");
-                itembox[itemIndex] = null;
-                GameSaveManager.updateInventorySlot(currentSaveSlot, itemIndex + 1, null);
-                cardLayout.show(mainPanel, "MAP");
-                return;
+            if (item.getName().contains("Camouflage")) {
+                targetPlayer.setCamouflageTurns(3);
+                showPopupText("HIDE!", Color.CYAN, playerImageLabels[currentPlayerIndex]);
+                logTextArea.append(targetPlayer.getName() + " は隠れ布で身を隠した！（3ターン攻撃を受けない） (" + targetPlayer.getName() + " hid under the Camouflage Cloth for 3 turns!)\n");
             } else {
-                logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに失敗した… (Failed to escape...)\n");
+                EscapeItem escapeItem = (EscapeItem) item;
+                int escapeChance = escapeItem.getEscapeChance();
+                int randomValue = (int)(Math.random() * 100);
+                if (randomValue < escapeChance) {
+                    logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに成功した！ (Escaped from battle!)\n");
+                    itembox[itemIndex] = null;
+                    GameSaveManager.updateInventorySlot(currentSaveSlot, itemIndex + 1, null);
+                    cardLayout.show(mainPanel, "MAP");
+                    return;
+                } else {
+                    logTextArea.append(targetPlayer.getName() + " は戦闘から逃げることに失敗した… (Failed to escape...)\n");
+                }
             }
-
         // 3. 装備アイテム
         } else if (item instanceof EquipmentItem) {
             EquipmentItem equipmentItem = (EquipmentItem) item;

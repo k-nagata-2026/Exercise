@@ -231,7 +231,9 @@ public class GameMasterManager {
         if (upper.contains("DRAGON"))      return "fantasy_dragon.png";
         if (upper.contains("DEMON"))       return "fantasy_maou_devil.png";
         if (upper.contains("PHOENIX"))     return "youkai_suzaku.png";
-        if (upper.contains("SHOPMANAGER")) return "job_tenin_man.png";
+        if (upper.contains("SHOPMANAGER") || upper.contains("SHOP MANAGER") || upper.contains("MANAGER")) {
+            return "job_tenin_man.png";
+        }
         return "fantasy_game_character_slime.png";
     }
     
