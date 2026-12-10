@@ -61,7 +61,7 @@ public class BattleGame extends JFrame {
 
     //コンストラクタ(一番最初に実行されるメソッド)
     public BattleGame() {
-        setTitle("ターン制コマンドバトル");
+        setTitle("Four Adventures Quest");
         setSize(1220,750);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
@@ -2146,7 +2146,7 @@ public class BattleGame extends JFrame {
         JPanel panel = new JPanel(new GridBagLayout());
         panel.setBackground(new Color(20, 20, 20)); // 背景色を黒に設定
 
-        JLabel titleLabel = new JLabel("ターン制コマンドバトル", JLabel.CENTER);
+        JLabel titleLabel = new JLabel("Four Adventures Quest", JLabel.CENTER);
         titleLabel.setFont(new Font("MS　ゴシック",Font.BOLD,36));
         titleLabel.setForeground(Color.WHITE); // 白文字
 
