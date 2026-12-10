@@ -21,8 +21,7 @@ public class GameProgress {
             { "combo10", "10コンボ達成", "10 Combo" },
             { "no_damage", "ノーダメージで勝利", "Flawless Stage" },
             { "full_box", "アイテムボックス満タン", "Full Item Box" },
-            { "armor_max", "最強の防具を手に入れた", "Obtained the Best Armor" },
-            { "full_party", "3人パーティ結成", "Full Party Assembled" },
+            { "armor_max", "鎧マスター (鎧を5個)", "Armor Master (5 armors)" },
             { "boss_clear", "魔王を倒した！", "Demon King Slain!" },
             { "hard_clear", "むずかしいでクリア", "Cleared on Hard" },
             { "ng_plus", "NG+でクリア", "Cleared in NG+" },
@@ -240,23 +239,6 @@ public class GameProgress {
             P.putInt("free_" + type, getFreePoints(type) - 1);
         } catch (Exception e) {
             System.out.println("stat save failed: " + e.getMessage());
-        }
-    }
-
-    // ---- なかま（パーティ）ON / OFF ----
-    public static boolean partyOn() {
-        try {
-            return P.getBoolean("party_on", true);
-        } catch (Exception e) {
-            return true;
-        }
-    }
-
-    public static void setPartyOn(boolean on) {
-        try {
-            P.putBoolean("party_on", on);
-        } catch (Exception e) {
-            System.out.println("party save failed: " + e.getMessage());
         }
     }
 }
